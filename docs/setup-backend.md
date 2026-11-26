@@ -179,6 +179,9 @@ curl -s "$API/public/jobs/<jobId>" -H 'x-guest-access-token: <토큰>'
 1. Google Auth Platform: Branding(앱 이름 ClickToTrip), Audience(External, Testing, 테스트 사용자 등록), Data Access(`openid`, `userinfo.email`, `userinfo.profile`, `youtube.readonly`), Clients(Web client 1의 JavaScript 원본에 CloudFront 주소와 `http://localhost:5173`).
 2. CloudShell에 새 `backend.zip`과 `infra/deploy/m8_setup.sh`를 올리고 `bash m8_setup.sh <Client ID>`. 기존 Lambda 갱신, `api-jobs`·`api-me` 생성, JWT Authorizer, 로그인 경로 8개, CORS를 한 번에 한다.
 3. 확인: 토큰 없이 `GET /me/preferences`가 **401**이면 Authorizer가 동작한다.
+4. **프론트 다시 빌드:** `cd frontend && VITE_API_BASE=<API 호출 URL> VITE_GOOGLE_CLIENT_ID=<Client ID> npm run build` → 7절 2처럼 S3에 올린다. Client ID는 공개 값이라 빌드에 넣어도 된다(Client secret은 쓰지 않는다). `VITE_GOOGLE_CLIENT_ID`가 없으면 로그인 버튼이 나오지 않고 게스트로만 동작한다.
+5. **첫 로그인 확인:** 화면 오른쪽 위 Google 로그인 → 취향 패널이 보이면 성공. 로그인 직후 요청이 401이면 Authorizer의 issuer가 토큰과 다른 것이다(`https://accounts.google.com` 대신 `accounts.google.com`). `aws apigatewayv2 update-authorizer --api-id <api-id> --authorizer-id <id> --jwt-configuration Audience=<Client ID>,Issuer=accounts.google.com`으로 바꾼다.
+6. **유튜브 연결:** 취향 패널 → "유튜브 연결" → (테스트 모드라 "확인되지 않은 앱" → 고급 → 계속) → 권한 허용 → "이렇게 분석했어요". 30초를 넘기면 504가 나니 api-me 로그의 소요 시간을 확인한다.
 
 ## 막히면 전달할 것
 

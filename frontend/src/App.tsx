@@ -1,42 +1,69 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { api as defaultApi, ApiError, type Api } from "./api";
+import { api as defaultApi, ApiError, type Api, type JobAccess } from "./api";
 import JobForm from "./components/JobForm";
 import JobProgress from "./components/JobProgress";
 import ResultView from "./components/ResultView";
-import { clearGuestJob, loadGuestJob, saveGuestJob, type GuestJob } from "./session";
+import TastePanel from "./components/TastePanel";
+import { createAuth, type AuthClient } from "./googleAuth";
+import { clearJob, loadJob, saveJob, type StoredJob } from "./session";
 import { TERMINAL_STATUSES, type CreateJobRequest } from "./types";
+import { useAuth } from "./useAuth";
 
 const POLL_MS = 2000; // 진행 중 결과를 단계적으로 받는다(메모 답장 2번)
 const MAX_WAIT_MS = 10 * 60 * 1000;
 
-export default function App({ api = defaultApi }: { api?: Api }) {
-  const [guestJob, setGuestJob] = useState<GuestJob | null>(() => loadGuestJob());
+interface Props {
+  api?: Api;
+  /** 테스트에서 바꾼다. 없으면 환경에 맞게 만든다(VITE_GOOGLE_CLIENT_ID, 시연 모드). null이면 로그인 없음. */
+  auth?: AuthClient | null;
+}
+
+export default function App({ api = defaultApi, auth: authOverride }: Props) {
+  const authClient = useMemo(
+    () => (authOverride === undefined ? createAuth(api.mode) : authOverride),
+    [authOverride, api.mode],
+  );
+  const { user, buttonRef, signOut, expire } = useAuth(authClient);
+  const [storedJob, setStoredJob] = useState<StoredJob | null>(() => loadJob());
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [timedOut, setTimedOut] = useState(false);
 
   const create = useMutation({
+    // 로그인했으면 로그인 작업(내 취향 반영), 아니면 게스트 작업
     mutationFn: (req: Omit<CreateJobRequest, "requestId">) =>
-      api.createJob({ ...req, requestId: crypto.randomUUID() }),
+      api.createJob({ ...req, requestId: crypto.randomUUID() }, user?.idToken),
     onSuccess: (res) => {
-      const job = { jobId: res.jobId, guestAccessToken: res.guestAccessToken };
-      saveGuestJob(job);
-      setGuestJob(job);
+      const job: StoredJob = res.guestAccessToken
+        ? { jobId: res.jobId, guestAccessToken: res.guestAccessToken }
+        : { jobId: res.jobId, owner: user?.sub };
+      saveJob(job);
+      setStoredJob(job);
       setStartedAt(Date.now());
       setTimedOut(false);
     },
   });
 
+  // 게스트 작업은 게스트 토큰으로, 로그인 작업은 같은 계정의 ID 토큰으로만 조회한다
+  const access: JobAccess | null = storedJob?.guestAccessToken
+    ? { guestAccessToken: storedJob.guestAccessToken }
+    : storedJob && user && user.sub === storedJob.owner
+      ? { idToken: user.idToken }
+      : null;
+  const needsLogin = !!storedJob && !access;
+
   const job = useQuery({
-    queryKey: ["job", guestJob?.jobId],
-    enabled: !!guestJob,
+    queryKey: ["job", storedJob?.jobId],
+    enabled: !!storedJob && !!access,
     queryFn: async () => {
       try {
-        return await api.getJob(guestJob!.jobId, guestJob!.guestAccessToken);
+        return await api.getJob(storedJob!.jobId, access!);
       } catch (err) {
         // 토큰 불일치·만료(404)면 저장된 작업을 버린다
-        if (err instanceof ApiError && err.status === 404) clearGuestJob();
+        if (err instanceof ApiError && err.status === 404) clearJob();
+        // 로그인 만료(401)면 토큰을 버리고 다시 로그인한다. 작업은 남겨 두었다가 이어서 조회
+        if (err instanceof ApiError && err.status === 401) expire();
         throw err;
       }
     },
@@ -45,7 +72,7 @@ export default function App({ api = defaultApi }: { api?: Api }) {
       if (status && TERMINAL_STATUSES.includes(status)) return false;
       return timedOut ? false : POLL_MS;
     },
-    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
+    retry: (count, err) => !(err instanceof ApiError && [401, 404].includes(err.status)) && count < 2,
   });
 
   const notFound = job.error instanceof ApiError && job.error.status === 404;
@@ -53,14 +80,14 @@ export default function App({ api = defaultApi }: { api?: Api }) {
   const terminal = !!status && TERMINAL_STATUSES.includes(status);
 
   useEffect(() => {
-    if (!guestJob || terminal) return;
+    if (!storedJob || terminal || needsLogin) return;
     const t = setTimeout(() => setTimedOut(true), Math.max(0, startedAt + MAX_WAIT_MS - Date.now()));
     return () => clearTimeout(t);
-  }, [guestJob, terminal, startedAt]);
+  }, [storedJob, terminal, startedAt, needsLogin]);
 
   const reset = () => {
-    clearGuestJob();
-    setGuestJob(null);
+    clearJob();
+    setStoredJob(null);
     setTimedOut(false);
     create.reset();
   };
@@ -85,18 +112,60 @@ export default function App({ api = defaultApi }: { api?: Api }) {
           <h1 className="text-lg font-black tracking-tight">tripvlog-map</h1>
           <span className="hidden text-xs text-[#C9D1E0] sm:inline">여행 브이로그 근거 지도</span>
         </button>
-        {api.mode === "mock" && <span className="rounded bg-[#E2703A] px-2 py-0.5 text-xs font-bold">시연 모드</span>}
+        <div className="flex items-center gap-3">
+          {api.mode === "mock" && <span className="rounded bg-[#E2703A] px-2 py-0.5 text-xs font-bold">시연 모드</span>}
+          {authClient &&
+            (user ? (
+              <div className="flex items-center gap-2">
+                {user.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" className="h-7 w-7 rounded-full" />}
+                <span className="hidden text-sm sm:inline">{user.name ?? "로그인됨"}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (storedJob?.owner) reset(); // 로그인 작업은 로그아웃하면 볼 수 없다
+                    signOut();
+                  }}
+                  className="rounded-full border border-white/40 px-3 py-1 text-xs hover:bg-white/10"
+                >
+                  로그아웃
+                </button>
+              </div>
+            ) : (
+              <div ref={buttonRef} aria-label="Google 로그인" />
+            ))}
+        </div>
       </header>
 
-      {!guestJob || notFound ? (
-        <main className="flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-4 py-10">
-          <div className="max-w-xl text-center">
-            <p className="text-2xl font-black text-[#14213D] sm:text-3xl">목적지만 입력하세요</p>
-            <p className="mt-2 text-stone-600">
-              한국어 여행 브이로그를 자동으로 골라, 여러 채널이 실제로 방문한 장소를 근거와 함께 지도에 보여드려요.
-            </p>
+      {!storedJob || notFound ? (
+        <main className="flex flex-1 flex-col overflow-y-auto px-4 py-10">
+          <div className="m-auto flex w-full flex-col items-center gap-6">
+            <div className="max-w-xl text-center">
+              <p className="text-2xl font-black text-[#14213D] sm:text-3xl">목적지만 입력하세요</p>
+              <p className="mt-2 text-stone-600">
+                한국어 여행 브이로그를 자동으로 골라, 여러 채널이 실제로 방문한 장소를 근거와 함께 지도에 보여드려요.
+              </p>
+            </div>
+            {authClient && user && (
+              <TastePanel key={user.sub} api={api} auth={authClient} user={user} onUnauthorized={expire} />
+            )}
+            <JobForm onSubmit={(req) => create.mutate(req)} submitting={create.isPending} error={createError} />
+            {authClient && !user && (
+              <p className="max-w-xl text-center text-sm text-stone-500">
+                지금은 체험 모드예요. 로그인하고 유튜브를 연결하면 구독·좋아요에서 찾은 관심사(예: 건축, 역사)에 맞는 여행
+                영상을 골라 드려요.
+              </p>
+            )}
           </div>
-          <JobForm onSubmit={(req) => create.mutate(req)} submitting={create.isPending} error={createError} />
+        </main>
+      ) : needsLogin ? (
+        <main className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
+          <p className="text-lg font-bold text-[#14213D]">다시 로그인해 주세요</p>
+          <p className="max-w-md text-center text-sm text-stone-600">
+            로그인한 계정으로 요청한 분석이에요. 오른쪽 위에서 같은 계정으로 로그인하면 이어서 볼 수 있어요.
+          </p>
+          <button type="button" onClick={reset} className="rounded-xl bg-[#E2703A] px-5 py-2 font-bold text-white">
+            새로 검색
+          </button>
         </main>
       ) : showResult ? (
         <ResultView

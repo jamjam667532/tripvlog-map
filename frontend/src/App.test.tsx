@@ -1,19 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { createMockAuth } from "./googleAuth";
 import { createMockApi } from "./mock/mockApi";
 
 // jsdom에서는 Google 지도를 띄우지 않는다
 vi.mock("./components/MapPanel", () => ({ default: () => <div data-testid="map" /> }));
 
-function renderApp(secondMs: number) {
+function renderApp(secondMs: number, auth: ReturnType<typeof createMockAuth> | null = null) {
   sessionStorage.clear();
+  localStorage.clear();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <App api={createMockApi({ secondMs })} />
+      <App api={createMockApi({ secondMs })} auth={auth} />
     </QueryClientProvider>,
   );
 }
@@ -54,5 +56,32 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "기타하마" }));
     expect(screen.queryByText("글리코 사인 · 도톤보리")).toBeNull();
     expect(screen.getByText("모토커피 · 기타하마")).toBeInTheDocument();
+  });
+
+  it("로그인 → 유튜브 연결 → 관심사 끄기 → 검색하면 관심사로 찾은 장소가 표시된다", async () => {
+    renderApp(0, createMockAuth());
+    expect(screen.getByText(/지금은 체험 모드예요/)).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: "시연용 로그인" }));
+    expect(await screen.findByText("유튜브로 내 취향 반영하기")).toBeInTheDocument();
+    expect(screen.getByText(/학교 AI 게이트웨이/)).toBeInTheDocument(); // 결정 0011 안내
+
+    fireEvent.click(screen.getByRole("button", { name: "유튜브 연결 (읽기 전용)" }));
+    expect(await screen.findByText("이렇게 분석했어요")).toBeInTheDocument();
+    expect(screen.getByText(/근거: 건축가의 도시 산책/)).toBeInTheDocument();
+
+    const history = screen.getByRole("switch", { name: "역사 관심사 추천에 반영" });
+    fireEvent.click(history);
+    await waitFor(() => expect(history).toHaveAttribute("aria-checked", "false"));
+
+    fireEvent.change(screen.getByLabelText("어디로 가시나요?"), { target: { value: "오사카" } });
+    fireEvent.click(screen.getByRole("button", { name: "분석 시작" }));
+    expect(await screen.findByText("구독 채널 영상에서 찾음")).toBeInTheDocument();
+    expect(screen.getByText("건축 관심사로 찾음")).toBeInTheDocument();
+    expect(screen.queryByText("역사 관심사로 찾음")).toBeNull(); // 끈 관심사
+
+    // 로그아웃하면 로그인 작업은 닫고 처음 화면으로
+    fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+    expect(await screen.findByText(/지금은 체험 모드예요/)).toBeInTheDocument();
   });
 });

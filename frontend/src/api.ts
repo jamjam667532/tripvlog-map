@@ -1,11 +1,30 @@
-// API 호출은 여기에만. VITE_API_BASE가 있으면 실제 /public/jobs, 없으면 시연용 가짜 API.
+// API 호출은 여기에만. VITE_API_BASE가 있으면 실제 API, 없으면 시연용 가짜 API.
+//   게스트:  /public/jobs        (X-Guest-Access-Token)
+//   로그인:  /jobs, /me/*        (Authorization: Bearer <Google ID 토큰>, M8)
 import { createMockApi } from "./mock/mockApi";
-import type { ApiErrorBody, CreateJobRequest, CreateJobResponse, GetJobResponse } from "./types";
+import type {
+  ApiErrorBody,
+  CreateJobRequest,
+  CreateJobResponse,
+  GetJobResponse,
+  MeResponse,
+  UserPreferences,
+  YoutubeImportResponse,
+} from "./types";
+
+/** 작업을 조회할 자격: 게스트 토큰 또는 로그인 ID 토큰. */
+export type JobAccess = { guestAccessToken: string } | { idToken: string };
 
 export interface Api {
   readonly mode: "http" | "mock";
-  createJob(req: CreateJobRequest): Promise<CreateJobResponse>;
-  getJob(jobId: string, guestAccessToken: string): Promise<GetJobResponse>;
+  /** idToken이 있으면 로그인 작업(POST /jobs), 없으면 게스트 작업(POST /public/jobs). */
+  createJob(req: CreateJobRequest, idToken?: string): Promise<CreateJobResponse>;
+  getJob(jobId: string, access: JobAccess): Promise<GetJobResponse>;
+  getMe(idToken: string): Promise<MeResponse>;
+  updatePreferences(idToken: string, prefs: UserPreferences): Promise<MeResponse>;
+  /** googleAccessToken은 이 요청에만 쓰고 버린다(확정 결정 3). */
+  importYoutube(idToken: string, googleAccessToken: string): Promise<YoutubeImportResponse>;
+  disconnectYoutube(idToken: string): Promise<MeResponse>;
 }
 
 export class ApiError extends Error {
@@ -24,29 +43,56 @@ async function parseError(res: Response): Promise<ApiError> {
     const body = (await res.json()) as ApiErrorBody;
     return new ApiError(res.status, body.error.code, body.error.message, body.jobId);
   } catch {
-    return new ApiError(res.status, "HTTP_ERROR", `요청 실패 (${res.status})`);
+    // JWT Authorizer의 401은 {"message":"Unauthorized"} 형식이다
+    return new ApiError(res.status, res.status === 401 ? "UNAUTHORIZED" : "HTTP_ERROR", `요청 실패 (${res.status})`);
   }
 }
 
 export function createHttpApi(base: string): Api {
   const root = base.replace(/\/+$/, "");
+
+  async function call<T>(path: string, init: RequestInit, ok: (status: number) => boolean = (s) => s < 300): Promise<T> {
+    const res = await fetch(`${root}${path}`, init);
+    if (!ok(res.status)) throw await parseError(res);
+    return (await res.json()) as T;
+  }
+
+  const bearer = (idToken: string) => ({ Authorization: `Bearer ${idToken}` });
+  const json = { "Content-Type": "application/json" };
+
   return {
     mode: "http",
-    async createJob(req) {
-      const res = await fetch(`${root}/public/jobs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(req),
-      });
-      if (res.status !== 202) throw await parseError(res);
-      return (await res.json()) as CreateJobResponse;
+    createJob(req, idToken) {
+      return call<CreateJobResponse>(
+        idToken ? "/jobs" : "/public/jobs",
+        { method: "POST", headers: { ...json, ...(idToken ? bearer(idToken) : {}) }, body: JSON.stringify(req) },
+        (s) => s === 202,
+      );
     },
-    async getJob(jobId, guestAccessToken) {
-      const res = await fetch(`${root}/public/jobs/${encodeURIComponent(jobId)}`, {
-        headers: { "X-Guest-Access-Token": guestAccessToken },
+    getJob(jobId, access) {
+      const id = encodeURIComponent(jobId);
+      return "idToken" in access
+        ? call<GetJobResponse>(`/jobs/${id}`, { headers: bearer(access.idToken) })
+        : call<GetJobResponse>(`/public/jobs/${id}`, { headers: { "X-Guest-Access-Token": access.guestAccessToken } });
+    },
+    getMe(idToken) {
+      return call<MeResponse>("/me/preferences", { headers: bearer(idToken) });
+    },
+    updatePreferences(idToken, prefs) {
+      return call<MeResponse>("/me/preferences", {
+        method: "PATCH",
+        headers: { ...json, ...bearer(idToken) },
+        body: JSON.stringify(prefs),
       });
-      if (!res.ok) throw await parseError(res);
-      return (await res.json()) as GetJobResponse;
+    },
+    importYoutube(idToken, googleAccessToken) {
+      return call<YoutubeImportResponse>("/me/youtube/import", {
+        method: "POST",
+        headers: { ...bearer(idToken), "X-Google-Access-Token": googleAccessToken },
+      });
+    },
+    disconnectYoutube(idToken) {
+      return call<MeResponse>("/me/youtube/connection", { method: "DELETE", headers: bearer(idToken) });
     },
   };
 }

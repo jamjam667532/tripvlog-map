@@ -119,7 +119,8 @@ curl -s "$API/public/jobs/<jobId>" -H 'x-guest-access-token: <토큰>'
 
 **화면을 다시 올리는 법:** 저장소 루트에서
 ```bash
-cd frontend && VITE_API_BASE=https://dp4nohrcak.execute-api.ap-northeast-2.amazonaws.com npm run build
+cd frontend && VITE_API_BASE=https://dp4nohrcak.execute-api.ap-northeast-2.amazonaws.com \
+  VITE_GOOGLE_CLIENT_ID=1093196926075-918nuiptie53fgdookiqhmn9q1vps879.apps.googleusercontent.com npm run build
 ```
 `frontend/.env.local`에 지도 키(`VITE_GOOGLE_MAPS_API_KEY`)가 있어야 한다. 만들어진 `frontend/dist` **안의 내용**을 S3 `sgu-clicktotrip-web` 최상위에 덮어 올린다. 파일 이름에 해시가 붙어 바로 반영된다(`index.html`은 CloudFront 캐시 때문에 몇 분 걸릴 수 있다. 급하면 CloudFront에서 `/index.html` 무효화).
 

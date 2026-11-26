@@ -37,7 +37,7 @@ export interface CreateJobRequest {
 
 export interface CreateJobResponse {
   jobId: string;
-  guestAccessToken: string;
+  guestAccessToken?: string; // 게스트(/public/jobs) 응답에만 있다. 로그인 작업은 ID 토큰으로 조회
   status: JobStatus;
 }
 
@@ -95,6 +95,7 @@ export interface ResultPlace {
   ratings: Partial<Record<RatingAspect, RatingCount>>;
   timeEvidence: TimeEvidenceSummary[];
   evidence: EvidenceLink[];
+  themes?: string[]; // 결정 0011: 이 장소를 찾게 한 관심사 이름(로그인 작업만). "구독 채널" 포함
   pendingEnrichment?: boolean; // 평가 보강 중(미리보기 근거만 있음)
   revision?: number; // 근거·평가가 바뀔 때마다 증가
 }
@@ -125,4 +126,54 @@ export interface GetJobResponse {
 export interface ApiErrorBody {
   error: { code: string; message: string };
   jobId?: string;
+}
+
+// ── 로그인(M8): backend/shared/schemas/items.py UserPreferences, taste.py와 같은 형식 ──
+// 서버가 null 필드를 빼고 보내므로(exclude_none) 선택 필드는 없을 수 있다.
+
+export const SUBSCRIBED_THEME = "구독 채널"; // backend rules/interests.py SUBSCRIBED_THEME
+
+export type TravelLabel = "YES" | "NO" | "UNKNOWN";
+
+export interface UserPreferences {
+  styles: Style[];
+  companion?: Companion | null;
+  referenceChannelIds: string[];
+  hiddenInterests: string[]; // 사용자가 끈 관심사 이름
+}
+
+export interface InterestView {
+  label: string;
+  weight: number; // 0~1, 근거 수로 정한 비중
+  searchTerms: string[];
+  evidenceTitles: string[]; // 연결 직후 응답에만 있다(서버는 제목을 저장하지 않는다)
+  hidden: boolean;
+}
+
+export interface MeResponse {
+  preferences: UserPreferences;
+  youtubeLinked: boolean;
+  youtubeExpired: boolean; // 연결 후 25일이 지나 다시 연결해야 함
+  syncedAt?: string;
+  resyncDueAt?: string;
+  travelChannelIds: string[];
+  styleProfileCandidate: Partial<Record<Style, number>>;
+  interests: InterestView[];
+}
+
+export interface TasteChannelCandidate {
+  channelId: string;
+  title: string;
+  travel: TravelLabel;
+  styles: Style[];
+  evidence?: string;
+  applied: boolean;
+}
+
+export interface YoutubeImportResponse {
+  channels: TasteChannelCandidate[];
+  styleProfile: Partial<Record<Style, number>>;
+  interests: InterestView[];
+  subscriptionsChecked: number;
+  likedChecked: number;
 }

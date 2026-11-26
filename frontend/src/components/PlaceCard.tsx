@@ -9,7 +9,7 @@ import {
   KIND_LABEL,
   youtubeLink,
 } from "../format";
-import type { RatingAspect, ResultPlace } from "../types";
+import { SUBSCRIBED_THEME, type RatingAspect, type ResultPlace } from "../types";
 
 interface Props {
   place: ResultPlace;
@@ -58,6 +58,15 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
           <span className="text-sm font-semibold text-[#B04A17]">
             {formatChannelSample(place.channels.visited, place.channels.denominator, live)}
           </span>
+          {place.themes && place.themes.length > 0 && (
+            <span className="flex flex-wrap gap-1">
+              {place.themes.map((t) => (
+                <span key={t} className="rounded bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">
+                  {t === SUBSCRIBED_THEME ? "구독 채널 영상에서 찾음" : `${t} 관심사로 찾음`}
+                </span>
+              ))}
+            </span>
+          )}
           {place.pendingEnrichment && (
             <span className="w-fit rounded bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">평가 보강 중</span>
           )}
