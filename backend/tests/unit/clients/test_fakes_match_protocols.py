@@ -3,6 +3,7 @@
 from shared.clients.bedrock import BedrockInterpreter
 from shared.clients.embeddings import Embedder
 from shared.clients.gemini import GeminiObserver
+from shared.clients.google_oauth import OAuthExchanger
 from shared.clients.interests import InterestExtractor
 from shared.clients.orchestrator import JobStarter, StepFunctionsStarter
 from shared.clients.places import PlacesClient
@@ -13,6 +14,7 @@ from tests.fakes import (
     FakeEmbedder,
     FakeGemini,
     FakeInterestExtractor,
+    FakeOAuth,
     FakePlaces,
     FakeStarter,
     FakeTasteLabeler,
@@ -31,7 +33,8 @@ def test_fakes_satisfy_client_protocols() -> None:
     tl: TasteLabeler = FakeTasteLabeler({})
     em: Embedder = FakeEmbedder()
     ie: InterestExtractor = FakeInterestExtractor([])
-    assert all((yt, gm, br, pl, st, yu, tl, em, ie))
+    oa: OAuthExchanger = FakeOAuth()
+    assert all((yt, gm, br, pl, st, yu, tl, em, ie, oa))
 
 
 def test_real_starter_satisfies_protocol() -> None:

@@ -1,6 +1,8 @@
 """[M8] api_me: 유튜브 취향 연결 (결정 0010). DynamoDB는 moto·Local, 외부 API는 가짜."""
 
+import dataclasses
 import json
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -13,6 +15,7 @@ from shared.settings import Settings
 from tests.fakes import (
     FakeEmbedder,
     FakeInterestExtractor,
+    FakeOAuth,
     FakeTasteLabeler,
     FakeYouTube,
     FakeYouTubeUser,
@@ -307,3 +310,85 @@ def test_preferences_show_expired_youtube_link(
     _, fresh = call(at(NOW), event("GET /me/preferences"))
     _, stale = call(at(NOW + timedelta(days=25)), event("GET /me/preferences"))
     assert (fresh["youtubeExpired"], stale["youtubeExpired"]) == (False, True)
+
+
+# ── POST /public/auth/google: 버튼 하나로 로그인 + 유튜브 분석 (결정 0012) ──
+
+AUTH_ROUTE = "POST /public/auth/google"
+
+
+def auth_event(body: Any) -> dict[str, Any]:
+    # 공개 경로라 JWT authorizer 정보가 없다
+    return {"routeKey": AUTH_ROUTE, "headers": {}, "body": json.dumps(body)}
+
+
+@pytest.fixture
+def with_oauth(deps: Deps) -> Deps:
+    return dataclasses.replace(deps, oauth=FakeOAuth(SUB))
+
+
+def test_first_sign_in_returns_id_token_and_analyzes_at_once(
+    with_oauth: Deps, user_api: FakeYouTubeUser, repos: Repos
+) -> None:
+    status, body = call(with_oauth, auth_event({"code": "4/one-time"}))
+    assert status == 200
+    assert body["idToken"] == "eyJ.id.token"
+    assert "accessToken" not in json.dumps(body) and "ya29" not in json.dumps(body)
+    assert body["imported"]["subscriptionsChecked"] == 3
+    assert body["me"]["youtubeLinked"] is True
+    assert user_api.tokens == ["ya29.from-code"]  # 코드로 받은 액세스 토큰을 한 번 쓴다
+    user = repos.users.get("google:" + SUB)
+    assert user is not None and user.youtube is not None
+    assert "ya29" not in user.model_dump_json()  # 토큰은 저장하지 않는다
+
+
+def test_returning_user_within_25_days_skips_analysis(
+    with_oauth: Deps, user_api: FakeYouTubeUser
+) -> None:
+    call(with_oauth, auth_event({"code": "a"}))
+    status, body = call(with_oauth, auth_event({"code": "b"}))
+    assert status == 200 and "imported" not in body and body["me"]["youtubeLinked"]
+    assert len(user_api.tokens) == 1
+
+    _, again = call(with_oauth, auth_event({"code": "c", "reimport": True}))  # "다시 분석"
+    assert again["imported"] and len(user_api.tokens) == 2
+
+
+def test_expired_link_is_analyzed_again_on_sign_in(
+    with_oauth: Deps, user_api: FakeYouTubeUser
+) -> None:
+    call(with_oauth, auth_event({"code": "a"}))
+    later = dataclasses.replace(with_oauth, clock=lambda: NOW + timedelta(days=26))
+    _, body = call(later, auth_event({"code": "b"}))
+    assert body["imported"] and len(user_api.tokens) == 2
+
+
+def test_unchecked_youtube_still_signs_in(deps: Deps, user_api: FakeYouTubeUser) -> None:
+    d = dataclasses.replace(deps, oauth=FakeOAuth(SUB, youtube=False))
+    status, body = call(d, auth_event({"code": "a"}))
+    assert status == 200 and body["idToken"] and body["youtubeError"] == "YOUTUBE_NOT_GRANTED"
+    assert user_api.tokens == [] and body["me"]["youtubeLinked"] is False
+
+
+def test_youtube_failure_still_signs_in(deps: Deps) -> None:
+    yt = FakeYouTubeUser(reject=True, reject_status=403, reject_reason="accessNotConfigured")
+    d = dataclasses.replace(deps, oauth=FakeOAuth(SUB), youtube_for=yt.for_token)
+    status, body = call(d, auth_event({"code": "a"}))
+    assert status == 200 and body["idToken"] and body["youtubeError"] == "YOUTUBE_API_DISABLED"
+
+
+@pytest.mark.parametrize("fake", [FakeOAuth(reject=True), FakeOAuth(invalid=True)])
+def test_rejected_code_or_token_is_401(deps: Deps, fake: FakeOAuth) -> None:
+    status, body = call(dataclasses.replace(deps, oauth=fake), auth_event({"code": "x"}))
+    assert status == 401 and body["error"]["code"] == "INVALID_CODE"
+
+
+def test_bad_body_and_missing_config(deps: Deps, with_oauth: Deps) -> None:
+    assert call(with_oauth, auth_event({}))[0] == 400
+    assert call(with_oauth, auth_event({"code": "a", "userId": "google:x"}))[0] == 400
+    assert call(deps, auth_event({"code": "a"}))[0] == 501  # Client secret 없음
+
+
+def test_sign_in_route_does_not_open_other_routes_without_jwt(with_oauth: Deps) -> None:
+    resp = run({"routeKey": "GET /me/preferences", "headers": {}}, with_oauth)
+    assert resp["statusCode"] == 401

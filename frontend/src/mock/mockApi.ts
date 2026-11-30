@@ -7,6 +7,7 @@
 //   60    영상 3·4 보강, 120 영상 5 보강
 //   150   FINAL (순위 확정)
 import type { Api } from "../api";
+import { fakeIdToken } from "../googleAuth";
 import {
   SUBSCRIBED_THEME,
   type GetJobResponse,
@@ -145,6 +146,12 @@ export function createMockApi({ secondMs = 250, now = () => Date.now() } = {}): 
     async updatePreferences(_idToken, next) {
       prefs = next;
       return me();
+    },
+    async signIn(_code, reimport = false) {
+      const m = me();
+      const fresh = m.youtubeLinked && !m.youtubeExpired;
+      const imported = reimport || !fresh ? await this.importYoutube("", "") : undefined;
+      return { idToken: fakeIdToken(now()), me: me(), imported };
     },
     async importYoutube(): Promise<YoutubeImportResponse> {
       linkedAt = now();

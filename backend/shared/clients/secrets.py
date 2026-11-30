@@ -17,6 +17,7 @@ SECRET_YOUTUBE = "youtube"
 SECRET_PLACES = "places"
 SECRET_LLM_API_KEY = "llm_api_key"
 SECRET_LLM_BASE_URL = "llm_base_url"
+SECRET_GOOGLE_CLIENT_SECRET = "google_client_secret"  # 선택: 로그인 코드 교환(결정 0012)
 
 
 @lru_cache(maxsize=4)

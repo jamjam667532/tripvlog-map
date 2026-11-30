@@ -58,17 +58,15 @@ describe("App", () => {
     expect(screen.getByText("모토커피 · 기타하마")).toBeInTheDocument();
   });
 
-  it("로그인 → 유튜브 연결 → 관심사 끄기 → 검색하면 관심사로 찾은 장소가 표시된다", async () => {
+  it("Google로 시작하기 한 번에 로그인과 유튜브 분석이 끝나고, 관심사를 끄고 검색하면 관심사로 찾은 장소가 표시된다", async () => {
     renderApp(0, createMockAuth());
     expect(screen.getByText(/지금은 체험 모드예요/)).toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole("button", { name: "시연용 로그인" }));
-    expect(await screen.findByText("유튜브로 내 취향 반영하기")).toBeInTheDocument();
-    expect(screen.getByText(/학교 AI 게이트웨이/)).toBeInTheDocument(); // 결정 0011 안내
-
-    fireEvent.click(screen.getByRole("button", { name: "유튜브 연결 (읽기 전용)" }));
+    fireEvent.click(screen.getByRole("button", { name: /Google로 시작하기/ }));
+    // 별도의 "유튜브 연결" 단계 없이 바로 분석 결과(근거 제목 포함)
     expect(await screen.findByText("이렇게 분석했어요")).toBeInTheDocument();
     expect(screen.getByText(/근거: 건축가의 도시 산책/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Google로 시작하기/ })).toBeNull();
 
     const history = screen.getByRole("switch", { name: "역사 관심사 추천에 반영" });
     fireEvent.click(history);
@@ -83,5 +81,16 @@ describe("App", () => {
     // 로그아웃하면 로그인 작업은 닫고 처음 화면으로
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
     expect(await screen.findByText(/지금은 체험 모드예요/)).toBeInTheDocument();
+  });
+
+  it("연결이 해제된 상태에서는 게이트웨이 안내와 함께 다시 연결할 수 있다", async () => {
+    renderApp(0, createMockAuth());
+    fireEvent.click(screen.getByRole("button", { name: /Google로 시작하기/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "연결 해제" }));
+    expect(await screen.findByText("유튜브로 내 취향 반영하기")).toBeInTheDocument();
+    expect(screen.getByText(/학교 AI 게이트웨이/)).toBeInTheDocument(); // 결정 0011 안내
+
+    fireEvent.click(screen.getByRole("button", { name: "유튜브 연결 (읽기 전용)" }));
+    expect(await screen.findByText("이렇게 분석했어요")).toBeInTheDocument();
   });
 });

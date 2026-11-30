@@ -52,6 +52,20 @@ def test_keys_file_uses_the_names_secrets_reads(tmp_path: Path) -> None:
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
 
 
+def test_optional_client_secret_is_included_only_when_present() -> None:
+    mk = _make_keys()
+    base = {
+        "GEMINI_API_KEY": "g",
+        "YOUTUBE_API_KEY": "y",
+        "PLACES_API_KEY": "p",
+        "LLM_API_KEY": "l",
+        "LLM_BASE_URL": "u",
+    }
+    assert secrets.SECRET_GOOGLE_CLIENT_SECRET not in mk.build_keys(base)
+    with_secret = mk.build_keys({**base, "GOOGLE_CLIENT_SECRET": "s"})
+    assert with_secret[secrets.SECRET_GOOGLE_CLIENT_SECRET] == "s"
+
+
 def test_missing_key_is_named_without_printing_values() -> None:
     mk = _make_keys()
     with pytest.raises(SystemExit) as e:

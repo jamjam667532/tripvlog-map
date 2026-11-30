@@ -177,3 +177,10 @@ export interface YoutubeImportResponse {
   subscriptionsChecked: number;
   likedChecked: number;
 }
+
+export interface AuthResponse {
+  idToken: string;
+  me: MeResponse;
+  imported?: YoutubeImportResponse; // 이번에 유튜브를 분석했으면
+  youtubeError?: string; // 로그인은 됐고 유튜브 단계만 실패: YOUTUBE_NOT_GRANTED, YOUTUBE_API_DISABLED …
+}

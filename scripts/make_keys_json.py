@@ -19,6 +19,8 @@ NAMES = {
     "llm_api_key": "LLM_API_KEY",
     "llm_base_url": "LLM_BASE_URL",
 }
+# 있으면 넣는 값 (결정 0012: 로그인 코드 교환용 OAuth Client secret)
+OPTIONAL = {"google_client_secret": "GOOGLE_CLIENT_SECRET"}
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -35,7 +37,9 @@ def build_keys(env: dict[str, str]) -> dict[str, str]:
     missing = [source for source in NAMES.values() if not env.get(source)]
     if missing:
         raise SystemExit(f".env에 없는 값: {', '.join(missing)}")
-    return {name: env[source] for name, source in NAMES.items()}
+    keys = {name: env[source] for name, source in NAMES.items()}
+    keys |= {name: env[source] for name, source in OPTIONAL.items() if env.get(source)}
+    return keys
 
 
 def write_keys(keys: dict[str, str], out: Path) -> None:
@@ -49,8 +53,9 @@ def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path.home() / "sgu-clicktotrip-keys.json"
-    write_keys(build_keys(read_env(Path(sys.argv[1]))), out)
-    print(f"{out} (키 {len(NAMES)}개: {', '.join(NAMES)})")
+    keys = build_keys(read_env(Path(sys.argv[1])))
+    write_keys(keys, out)
+    print(f"{out} (키 {len(keys)}개: {', '.join(keys)})")
 
 
 if __name__ == "__main__":

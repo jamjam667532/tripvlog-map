@@ -98,3 +98,19 @@ class MeResponse(CamelModel):
     travel_channel_ids: list[ChannelId] = Field(default_factory=list)
     style_profile_candidate: dict[Style, float] = Field(default_factory=dict)
     interests: list[InterestView] = Field(default_factory=list)
+
+
+class AuthRequest(CamelModel):
+    """POST /public/auth/google (결정 0012). GIS 코드 클라이언트가 준 일회용 코드."""
+
+    code: Annotated[str, Field(min_length=1, max_length=2048)]
+    reimport: bool = False  # 연결이 살아 있어도 다시 분석("다시 분석" 버튼)
+
+
+class AuthResponse(CamelModel):
+    """로그인 결과. ID 토큰은 이후 JWT 요청에 쓴다. 액세스 토큰은 응답에 넣지 않는다."""
+
+    id_token: str
+    me: MeResponse
+    imported: YoutubeImportResponse | None = None  # 이번에 분석했으면
+    youtube_error: str | None = None  # 유튜브 단계만 실패(로그인은 됨): 오류 코드

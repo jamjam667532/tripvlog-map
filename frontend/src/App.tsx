@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { api as defaultApi, ApiError, type Api, type JobAccess } from "./api";
@@ -7,6 +7,7 @@ import JobProgress from "./components/JobProgress";
 import ResultView from "./components/ResultView";
 import TastePanel from "./components/TastePanel";
 import { createAuth, type AuthClient } from "./googleAuth";
+import { importKey, meKey } from "./queryKeys";
 import { clearJob, loadJob, saveJob, type StoredJob } from "./session";
 import { TERMINAL_STATUSES, type CreateJobRequest } from "./types";
 import { useAuth } from "./useAuth";
@@ -25,7 +26,23 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
     () => (authOverride === undefined ? createAuth(api.mode) : authOverride),
     [authOverride, api.mode],
   );
-  const { user, buttonRef, signOut, expire } = useAuth(authClient);
+  const { user, accept, signOut, expire } = useAuth(authClient);
+  const queryClient = useQueryClient();
+
+  // 결정 0012: "Google로 시작하기" 한 번 → Google 창 하나(프로필 + 유튜브) → 서버가 로그인 + 필요하면 바로 분석
+  const signIn = useMutation({
+    mutationFn: async (reimport: boolean) => {
+      const code = await authClient!.requestCode(user?.sub);
+      return api.signIn(code, reimport);
+    },
+    onSuccess: (res) => {
+      const signedIn = accept(res.idToken);
+      if (!signedIn) return;
+      queryClient.setQueryData(meKey(signedIn.sub), res.me);
+      if (res.imported) queryClient.setQueryData(importKey(signedIn.sub), res.imported);
+    },
+  });
+  const startGoogle = (reimport = false) => signIn.mutate(reimport);
   const [storedJob, setStoredJob] = useState<StoredJob | null>(() => loadJob());
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [timedOut, setTimedOut] = useState(false);
@@ -124,6 +141,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
                   type="button"
                   onClick={() => {
                     if (storedJob?.owner) reset(); // 로그인 작업은 로그아웃하면 볼 수 없다
+                    signIn.reset();
                     signOut();
                   }}
                   className="rounded-full border border-white/40 px-3 py-1 text-xs hover:bg-white/10"
@@ -132,7 +150,16 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
                 </button>
               </div>
             ) : (
-              <div key="sign-in" ref={buttonRef} aria-label="Google 로그인" />
+              <button
+                key="sign-in"
+                type="button"
+                onClick={() => startGoogle()}
+                disabled={signIn.isPending}
+                className="flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-semibold text-[#14213D] transition hover:bg-stone-100 disabled:opacity-70"
+              >
+                <span aria-hidden className="font-black text-[#4285F4]">G</span>
+                {signIn.isPending ? "로그인 중…" : "Google로 시작하기"}
+              </button>
             ))}
         </div>
       </header>
@@ -147,12 +174,33 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
               </p>
             </div>
             {authClient && user && (
-              <TastePanel key={user.sub} api={api} auth={authClient} user={user} onUnauthorized={expire} />
+              <TastePanel
+                key={user.sub}
+                api={api}
+                user={user}
+                onUnauthorized={expire}
+                onConnect={startGoogle}
+                connecting={signIn.isPending}
+                connectError={signIn.error}
+                youtubeError={signIn.data?.youtubeError}
+              />
+            )}
+            {authClient && !user && signIn.isPending && (
+              <p role="status" className="w-full max-w-xl rounded-2xl border border-stone-200 bg-white px-6 py-5 text-sm text-stone-600 shadow-sm">
+                Google에서 로그인하고, 구독·좋아요를 분석하고 있어요. 처음에는 최대 30초쯤 걸려요…
+              </p>
+            )}
+            {authClient && !user && signIn.isError && (
+              <p role="alert" className="w-full max-w-xl rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                {signIn.error instanceof ApiError
+                  ? "로그인하지 못했어요. 잠시 후 다시 시도해 주세요."
+                  : "Google 창이 닫혔어요. 다시 눌러 주세요."}
+              </p>
             )}
             <JobForm onSubmit={(req) => create.mutate(req)} submitting={create.isPending} error={createError} />
             {authClient && !user && (
               <p className="max-w-xl text-center text-sm text-stone-500">
-                지금은 체험 모드예요. 로그인하고 유튜브를 연결하면 구독·좋아요에서 찾은 관심사(예: 건축, 역사)에 맞는 여행
+                지금은 체험 모드예요. Google로 시작하면 구독·좋아요에서 관심사(예: 건축, 역사)를 찾아 그에 맞는 여행
                 영상을 골라 드려요.
               </p>
             )}

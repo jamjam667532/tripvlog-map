@@ -88,4 +88,19 @@ describe("createMockApi (단계적 결과 흉내)", () => {
     expect((await api.getMe("id")).youtubeExpired).toBe(true);
     expect((await api.disconnectYoutube("id")).interests).toEqual([]);
   });
+
+  it("signIn: 처음과 만료 뒤에만 분석하고, reimport면 다시 분석한다", async () => {
+    let t = Date.UTC(2026, 10, 26);
+    const api = createMockApi({ now: () => t });
+    const first = await api.signIn("code");
+    expect(first.idToken.split(".")).toHaveLength(3);
+    expect(first.imported).toBeDefined();
+    expect(first.me.youtubeLinked).toBe(true);
+
+    expect((await api.signIn("code")).imported).toBeUndefined();
+    expect((await api.signIn("code", true)).imported).toBeDefined();
+
+    t += 26 * 86_400_000;
+    expect((await api.signIn("code")).imported).toBeDefined();
+  });
 });

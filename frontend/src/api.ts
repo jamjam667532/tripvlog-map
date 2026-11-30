@@ -1,9 +1,11 @@
 // API 호출은 여기에만. VITE_API_BASE가 있으면 실제 API, 없으면 시연용 가짜 API.
 //   게스트:  /public/jobs        (X-Guest-Access-Token)
-//   로그인:  /jobs, /me/*        (Authorization: Bearer <Google ID 토큰>, M8)
+//   로그인:  /public/auth/google (일회용 코드 → ID 토큰, 결정 0012)
+//            /jobs, /me/*        (Authorization: Bearer <Google ID 토큰>, M8)
 import { createMockApi } from "./mock/mockApi";
 import type {
   ApiErrorBody,
+  AuthResponse,
   CreateJobRequest,
   CreateJobResponse,
   GetJobResponse,
@@ -17,6 +19,8 @@ export type JobAccess = { guestAccessToken: string } | { idToken: string };
 
 export interface Api {
   readonly mode: "http" | "mock";
+  /** Google 일회용 코드 → ID 토큰. 유튜브 연결이 없거나 만료(또는 reimport)면 서버가 바로 분석한다. */
+  signIn(code: string, reimport?: boolean): Promise<AuthResponse>;
   /** idToken이 있으면 로그인 작업(POST /jobs), 없으면 게스트 작업(POST /public/jobs). */
   createJob(req: CreateJobRequest, idToken?: string): Promise<CreateJobResponse>;
   getJob(jobId: string, access: JobAccess): Promise<GetJobResponse>;
@@ -62,6 +66,13 @@ export function createHttpApi(base: string): Api {
 
   return {
     mode: "http",
+    signIn(code, reimport = false) {
+      return call<AuthResponse>("/public/auth/google", {
+        method: "POST",
+        headers: json,
+        body: JSON.stringify({ code, reimport }),
+      });
+    },
     createJob(req, idToken) {
       return call<CreateJobResponse>(
         idToken ? "/jobs" : "/public/jobs",

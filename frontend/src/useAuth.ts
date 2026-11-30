@@ -1,6 +1,6 @@
 // [M8] 로그인 상태. ID 토큰은 1시간짜리라 만료 5분 전에 GIS로 조용히 다시 받는다(결정 0007-2).
 // 다시 받지 못하면 만료 1분 전에 로그아웃 상태로 돌아가고, 로그인 버튼이 다시 보인다.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { decodeIdToken, loadSignedIn, saveSignedIn, type AuthClient, type SignedInUser } from "./googleAuth";
 
@@ -27,8 +27,8 @@ function setReturning(on: boolean): void {
 
 export interface Auth {
   user: SignedInUser | null;
-  /** 로그인 버튼을 그릴 자리. 로그아웃 상태일 때만 붙인다. */
-  buttonRef: React.RefObject<HTMLDivElement | null>;
+  /** 서버(/public/auth/google)가 준 ID 토큰으로 로그인 상태가 된다. 형식이 깨졌으면 null. */
+  accept(idToken: string): SignedInUser | null;
   signOut(): void;
   /** 서버가 401을 주면 부른다: 토큰을 버리고 조용한 재로그인을 시도한다. */
   expire(): void;
@@ -36,24 +36,22 @@ export interface Auth {
 
 export function useAuth(client: AuthClient | null): Auth {
   const [user, setUser] = useState<SignedInUser | null>(() => (client ? loadSignedIn() : null));
-  const [ready, setReady] = useState(false);
-  const buttonRef = useRef<HTMLDivElement | null>(null);
+  const accept = useCallback((token: string) => {
+    const next = decodeIdToken(token);
+    if (!next) return null;
+    saveSignedIn(next);
+    setReturning(true);
+    setUser(next);
+    return next;
+  }, []);
 
   useEffect(() => {
     if (!client) return;
     let alive = true;
     client
-      .init((token) => {
-        const next = decodeIdToken(token);
-        if (!next) return;
-        saveSignedIn(next);
-        setReturning(true);
-        setUser(next);
-      })
+      .init((token) => void accept(token))
       .then(() => {
-        if (!alive) return;
-        setReady(true);
-        if (!loadSignedIn() && returning()) client.promptSilently();
+        if (alive && !loadSignedIn() && returning()) client.promptSilently();
       })
       .catch(() => {
         // 스크립트를 못 불러오면 게스트로만 쓴다
@@ -61,11 +59,7 @@ export function useAuth(client: AuthClient | null): Auth {
     return () => {
       alive = false;
     };
-  }, [client]);
-
-  useEffect(() => {
-    if (client && ready && !user && buttonRef.current) client.renderButton(buttonRef.current);
-  }, [client, ready, user]);
+  }, [client, accept]);
 
   useEffect(() => {
     if (!client || !user) return;
@@ -97,5 +91,5 @@ export function useAuth(client: AuthClient | null): Auth {
     client?.promptSilently();
   }, [client]);
 
-  return { user, buttonRef, signOut, expire };
+  return { user, accept, signOut, expire };
 }

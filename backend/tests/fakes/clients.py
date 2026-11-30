@@ -6,6 +6,7 @@ from datetime import datetime
 from shared.clients.bedrock import Interpretation
 from shared.clients.errors import ExternalApiError, InvalidModelOutput
 from shared.clients.gemini import Observation
+from shared.clients.google_oauth import YOUTUBE_SCOPE, InvalidIdToken, OAuthGrant
 from shared.clients.places import MAX_CALLS_PER_CANDIDATE
 from shared.clients.youtube import LIST_UNITS, SEARCH_UNITS, VIDEOS_UNITS, SearchOrder
 from shared.schemas.interpretation import InterpretationResult, link_to_observation
@@ -207,3 +208,35 @@ class FakeInterestExtractor:
         if self._fail:
             raise ExternalApiError("llm-gateway", 500)
         return list(self._proposals)
+
+
+class FakeOAuth:
+    """코드 → 정해 둔 사용자. reject면 Google이 코드를 거절한 것처럼(400)."""
+
+    def __init__(
+        self,
+        sub: str = "1234567890",
+        *,
+        youtube: bool = True,
+        reject: bool = False,
+        invalid: bool = False,
+    ) -> None:
+        self._sub = sub
+        self._youtube = youtube
+        self._reject = reject
+        self._invalid = invalid
+        self.codes: list[str] = []
+
+    def exchange(self, code: str) -> OAuthGrant:
+        self.codes.append(code)
+        if self._reject:
+            raise ExternalApiError("google_oauth", 400, "invalid_grant")
+        if self._invalid:
+            raise InvalidIdToken("audience mismatch")
+        scopes = {"openid", "email"} | ({YOUTUBE_SCOPE} if self._youtube else set())
+        return OAuthGrant(
+            sub=self._sub,
+            id_token="eyJ.id.token",
+            access_token="ya29.from-code",
+            scopes=frozenset(scopes),
+        )

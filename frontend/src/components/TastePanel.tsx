@@ -1,22 +1,33 @@
-// [M8] 로그인 사용자의 유튜브 취향 (결정 0010, 0011).
-// 연결 전: 무엇을 어디로 보내는지 안내 → 연결. 연결 후: "이렇게 분석했어요"(관심사·여행 채널·스타일), 관심사 끄기.
+// [M8] 로그인 사용자의 유튜브 취향 (결정 0010, 0011, 0012).
+// 보통은 "Google로 시작하기" 한 번에 분석까지 끝나 바로 "이렇게 분석했어요"가 보인다.
+// 연결이 안 됐을 때(YouTube 체크를 껐거나 실패): 안내 → 같은 Google 흐름으로 다시 연결. 관심사 끄기.
 // 25일이 지나면 서버가 youtubeExpired를 주고 데이터를 쓰지 않는다 → 다시 연결 안내.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 
 import { ApiError, type Api } from "../api";
-import type { AuthClient, SignedInUser } from "../googleAuth";
+import type { SignedInUser } from "../googleAuth";
+import { importKey, meKey } from "../queryKeys";
 import { STYLES, type InterestView, type MeResponse, type YoutubeImportResponse } from "../types";
 
 interface Props {
   api: Api;
-  auth: AuthClient;
   user: SignedInUser;
   onUnauthorized: () => void;
+  /** Google 창을 다시 열어 연결·분석한다(App의 "Google로 시작하기"와 같은 흐름). 클릭에서만 부른다. */
+  onConnect: (reimport: boolean) => void;
+  connecting: boolean;
+  connectError: unknown;
+  youtubeError?: string; // 로그인 응답의 유튜브 단계 오류 코드
 }
+
 
 const date = (iso?: string) =>
   iso ? new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" }) : "";
+
+function youtubeErrorMessage(code: string): string {
+  if (code === "YOUTUBE_NOT_GRANTED") return "동의 창에서 YouTube 항목이 꺼져 있었어요. 다시 연결할 때 YouTube도 체크해 주세요.";
+  return importErrorMessage(new ApiError(0, code, code));
+}
 
 function importErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
@@ -26,7 +37,7 @@ function importErrorMessage(err: unknown): string {
     if (err.status === 503 || err.status === 504) return "분석이 30초를 넘겨 끊겼어요. 잠시 후 다시 시도해 주세요.";
     return "유튜브를 분석하지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
-  return "유튜브 연결 창이 닫혔어요.";
+  return "Google 창이 닫혔어요. 다시 눌러 주세요.";
 }
 
 function Notice() {
@@ -78,10 +89,16 @@ function InterestRow({
   );
 }
 
-export default function TastePanel({ api, auth, user, onUnauthorized }: Props) {
+export default function TastePanel({ api, user, onUnauthorized, onConnect, connecting, connectError, youtubeError }: Props) {
   const queryClient = useQueryClient();
-  const key = ["me", user.sub];
-  const [lastImport, setLastImport] = useState<YoutubeImportResponse | null>(null);
+  const key = meKey(user.sub);
+  // 로그인 응답에 담겨 온 방금 분석 결과(근거 제목 포함). 서버는 제목을 저장하지 않아 이때만 있다
+  const lastImport = useQuery<YoutubeImportResponse | null>({
+    queryKey: importKey(user.sub),
+    queryFn: () => null,
+    enabled: false,
+    staleTime: Infinity,
+  }).data;
 
   const guard = <T,>(p: Promise<T>) =>
     p.catch((err: unknown) => {
@@ -93,17 +110,6 @@ export default function TastePanel({ api, auth, user, onUnauthorized }: Props) {
     queryKey: key,
     queryFn: () => guard(api.getMe(user.idToken)),
     retry: (count, err) => !(err instanceof ApiError && err.status === 401) && count < 2,
-  });
-
-  const connect = useMutation({
-    mutationFn: async () => {
-      const accessToken = await auth.requestYoutubeToken(user.sub); // 저장하지 않고 이 요청에만 쓴다
-      return guard(api.importYoutube(user.idToken, accessToken));
-    },
-    onSuccess: (res) => {
-      setLastImport(res);
-      void queryClient.invalidateQueries({ queryKey: key });
-    },
   });
 
   const toggle = useMutation({
@@ -120,7 +126,7 @@ export default function TastePanel({ api, auth, user, onUnauthorized }: Props) {
   const disconnect = useMutation({
     mutationFn: () => guard(api.disconnectYoutube(user.idToken)),
     onSuccess: (res: MeResponse) => {
-      setLastImport(null);
+      queryClient.setQueryData(importKey(user.sub), null);
       queryClient.setQueryData(key, res);
     },
   });
@@ -135,11 +141,11 @@ export default function TastePanel({ api, auth, user, onUnauthorized }: Props) {
   const connectButton = (label: string) => (
     <button
       type="button"
-      onClick={() => connect.mutate()}
-      disabled={connect.isPending}
+      onClick={() => onConnect(false)}
+      disabled={connecting}
       className="rounded-xl bg-[#14213D] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#1d2f56] disabled:opacity-60"
     >
-      {connect.isPending ? "구독·좋아요를 분석하고 있어요 (최대 30초)…" : label}
+      {connecting ? "구독·좋아요를 분석하고 있어요 (최대 30초)…" : label}
     </button>
   );
 
@@ -215,11 +221,11 @@ export default function TastePanel({ api, auth, user, onUnauthorized }: Props) {
           <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-4">
             <button
               type="button"
-              onClick={() => connect.mutate()}
-              disabled={connect.isPending}
+              onClick={() => onConnect(true)}
+              disabled={connecting}
               className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm text-stone-700 hover:border-stone-500 disabled:opacity-60"
             >
-              {connect.isPending ? "다시 분석하는 중…" : "다시 분석"}
+              {connecting ? "다시 분석하는 중…" : "다시 분석"}
             </button>
             <button
               type="button"
@@ -233,9 +239,9 @@ export default function TastePanel({ api, auth, user, onUnauthorized }: Props) {
         </>
       )}
 
-      {connect.isError && (
+      {(connectError != null || youtubeError) && !connecting && (
         <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-          {importErrorMessage(connect.error)}
+          {youtubeError ? youtubeErrorMessage(youtubeError) : importErrorMessage(connectError)}
         </p>
       )}
     </section>

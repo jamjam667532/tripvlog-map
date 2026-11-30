@@ -183,6 +183,13 @@ curl -s "$API/public/jobs/<jobId>" -H 'x-guest-access-token: <토큰>'
 5. **첫 로그인 확인:** 화면 오른쪽 위 Google 로그인 → 취향 패널이 보이면 성공. 로그인 직후 요청이 401이면 Authorizer의 issuer가 토큰과 다른 것이다(`https://accounts.google.com` 대신 `accounts.google.com`). `aws apigatewayv2 update-authorizer --api-id <api-id> --authorizer-id <id> --jwt-configuration Audience=<Client ID>,Issuer=accounts.google.com`으로 바꾼다.
 6. **유튜브 연결:** 취향 패널 → "유튜브 연결" → (테스트 모드라 "확인되지 않은 앱" → 고급 → 계속) → 권한 허용 → "이렇게 분석했어요". 30초를 넘기면 504가 나니 api-me 로그의 소요 시간을 확인한다.
 
+### 8-1. 버튼 하나로 로그인 + 유튜브 분석 (결정 0012)
+
+1. Google Auth Platform → Clients → Web client 1 → **Add secret** → 새 Client secret을 복사(한 번만 보인다). 채팅·문서에 붙이지 않는다.
+2. CloudShell에 새 `backend.zip`과 `infra/deploy/m8_signin.sh`를 올리고 `bash m8_signin.sh` → secret을 물으면 붙여 넣는다(화면에 안 보임). keys.json에 `google_client_secret` 추가, api-me 갱신(`GOOGLE_CLIENT_ID`), 공개 경로 `POST /public/auth/google`(JWT 없음)을 만든다.
+3. 확인: 가짜 코드로 **401 INVALID_CODE**(501이면 secret이 없다).
+4. 프론트를 다시 빌드해 올린다(8절 4). 헤더 "Google로 시작하기" → Google 창 한 번 → "이렇게 분석했어요".
+
 ## 9. 반복 배포 (한 줄)
 
 코드를 GitHub에 push한 뒤 CloudShell에서 `bash deploy.sh [all|backend|web]`(브랜치는 `BRANCH=`). 받는 법·처음 준비(`web.env`)는 `infra/deploy/README.md`. zip 업로드, S3 업로드, 무효화를 손으로 할 필요가 없다.

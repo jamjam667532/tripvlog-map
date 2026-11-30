@@ -1,13 +1,15 @@
-// [M8] Google 로그인(결정 0007-2). Google Identity Services(GIS)만 쓴다.
+// [M8] Google 로그인(결정 0007-2, 0012). Google Identity Services(GIS)만 쓴다.
 //
-// - 로그인: GIS가 ID 토큰(JWT, 1시간)을 준다. API 요청마다 Authorization: Bearer로 붙이고
-//   API Gateway JWT Authorizer가 검사한다. 서버는 토큰을 저장하지 않는다.
-// - 유튜브 연결: 별도의 짧은 수명 액세스 토큰(youtube.readonly)을 받아 한 번 보내고 버린다(확정 결정 3).
-// - 브라우저에는 ID 토큰만 sessionStorage에 둔다(탭을 닫으면 사라짐). 액세스 토큰은 저장하지 않는다.
+// - "Google로 시작하기": GIS 코드 클라이언트(popup) 한 창에서 프로필 + youtube.readonly를 함께 받는다.
+//   일회용 코드를 서버(/public/auth/google)로 보내면 서버가 ID 토큰을 돌려주고, 필요하면 바로 유튜브를 분석한다.
+// - 이후 API 요청마다 ID 토큰(JWT, 1시간)을 Authorization: Bearer로 붙이고 JWT Authorizer가 검사한다.
+//   만료 전에는 GIS(One Tap, auto_select)로 조용히 새 ID 토큰을 받는다.
+// - 브라우저에는 ID 토큰만 sessionStorage에 둔다(탭을 닫으면 사라짐). 액세스 토큰은 브라우저에 오지 않는다.
 //
 // VITE_GOOGLE_CLIENT_ID가 없으면: 시연 모드(가짜 API)에서는 가짜 로그인, 실제 API에서는 로그인 없음(게스트만).
 
 export const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+const SIGN_IN_SCOPES = `openid email profile ${YOUTUBE_SCOPE}`;
 const GIS_SRC = "https://accounts.google.com/gsi/client";
 const TOKEN_KEY = "tripvlog.idToken";
 const EXPIRY_MARGIN_SEC = 60; // 만료 1분 전부터 만료로 본다
@@ -22,15 +24,13 @@ export interface SignedInUser {
 
 export interface AuthClient {
   readonly mode: "google" | "mock";
-  /** 로그인 결과(ID 토큰)를 받을 함수를 등록한다. 한 번만 부른다. */
+  /** 조용한 재로그인 결과(ID 토큰)를 받을 함수를 등록한다. 한 번만 부른다. */
   init(onCredential: (idToken: string) => void): Promise<void>;
-  /** 로그인 버튼을 el 안에 그린다. */
-  renderButton(el: HTMLElement): void;
   /** 전에 로그인한 사용자를 조용히 다시 로그인시킨다(ID 토큰 갱신). 안 되면 아무 일 없음. */
   promptSilently(): void;
-  /** 유튜브 읽기 전용 액세스 토큰. loginHint(로그인한 계정의 sub)로 같은 계정을 고르게 한다.
-   *  팝업을 닫거나 거절하면 reject. */
-  requestYoutubeToken(loginHint?: string): Promise<string>;
+  /** Google 창 한 번: 프로필 + 유튜브 읽기 동의 → 일회용 코드(서버가 교환). 반드시 클릭에서 부른다.
+   *  loginHint(로그인한 계정의 sub)가 있으면 그 계정으로 진행한다. 창을 닫으면 reject. */
+  requestCode(loginHint?: string): Promise<string>;
   signOut(): void;
 }
 
@@ -94,19 +94,20 @@ interface GoogleIdApi {
   disableAutoSelect(): void;
 }
 
-interface TokenResponse {
-  access_token?: string;
+interface CodeResponse {
+  code?: string;
   error?: string;
 }
 
 interface GoogleOAuthApi {
-  initTokenClient(config: {
+  initCodeClient(config: {
     client_id: string;
     scope: string;
+    ux_mode: "popup";
     login_hint?: string;
-    callback: (r: TokenResponse) => void;
+    callback: (r: CodeResponse) => void;
     error_callback?: (e: { type?: string }) => void;
-  }): { requestAccessToken(options?: Record<string, unknown>): void };
+  }): { requestCode(): void };
 }
 
 declare global {
@@ -147,24 +148,22 @@ export function createGoogleAuth(clientId: string): AuthClient {
         cancel_on_tap_outside: true,
       });
     },
-    renderButton(el) {
-      if (!window.google?.accounts) return;
-      gis().id.renderButton(el, { theme: "outline", size: "medium", text: "signin_with", shape: "pill", locale: "ko" });
-    },
     promptSilently() {
       if (window.google?.accounts) gis().id.prompt();
     },
-    async requestYoutubeToken(loginHint) {
-      await loadGis();
+    async requestCode(loginHint) {
+      // 스크립트는 init에서 미리 받아 둔다. 여기서 await하면 클릭과 창 사이가 끊겨 팝업이 막힐 수 있다
+      if (!window.google?.accounts) throw new Error("gis_not_loaded");
       return new Promise<string>((resolve, reject) => {
-        const client = gis().oauth2.initTokenClient({
+        const client = gis().oauth2.initCodeClient({
           client_id: clientId,
-          scope: YOUTUBE_SCOPE,
+          scope: SIGN_IN_SCOPES,
+          ux_mode: "popup",
           login_hint: loginHint, // 로그인한 계정으로 바로 진행(계정 선택 창을 건너뜀)
-          callback: (r) => (r.access_token ? resolve(r.access_token) : reject(new Error(r.error ?? "denied"))),
+          callback: (r) => (r.code ? resolve(r.code) : reject(new Error(r.error ?? "denied"))),
           error_callback: (e) => reject(new Error(e.type ?? "popup_closed")),
         });
-        client.requestAccessToken({ prompt: "" });
+        client.requestCode();
       });
     },
     signOut() {
@@ -192,24 +191,12 @@ export function fakeIdToken(nowMs = Date.now()): string {
 }
 
 export function createMockAuth(): AuthClient {
-  let deliver: ((idToken: string) => void) | null = null;
   return {
     mode: "mock",
-    async init(onCredential) {
-      deliver = onCredential;
-    },
-    renderButton(el) {
-      el.replaceChildren();
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = "시연용 로그인";
-      button.className = "rounded-full bg-white px-3 py-1 text-sm font-semibold text-[#14213D]";
-      button.onclick = () => deliver?.(fakeIdToken());
-      el.appendChild(button);
-    },
+    async init() {},
     promptSilently() {},
-    async requestYoutubeToken() {
-      return "demo-access-token";
+    async requestCode() {
+      return "demo-code";
     },
     signOut() {},
   };

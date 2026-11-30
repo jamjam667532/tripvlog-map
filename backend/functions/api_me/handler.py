@@ -11,6 +11,8 @@ POST   /me/youtube/import       X-Google-Access-Token으로 구독·좋아요를
                                 취향 프로필(구독 여행 채널 + 스타일 비율)을 자동으로 만든다
 POST   /me/youtube/confirm      자동 프로필을 사용자가 고친다(고친 값이 우선)
 DELETE /me/youtube/connection   유튜브에서 온 데이터만 지운다
+POST   /public/auth/google      (JWT 없음, 결정 0012) Google 일회용 코드 → ID 토큰.
+                                유튜브 연결이 없거나 만료면 같은 요청에서 바로 분석한다
 
 액세스 토큰은 요청 중에만 쓰고 저장·로그하지 않는다(확정 결정 3).
 채널 이름·영상 제목은 응답에만 쓰고 저장하지 않는다.
@@ -21,6 +23,7 @@ DELETE /me/youtube/connection   유튜브에서 온 데이터만 지운다
 import base64
 import json
 import logging
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -30,12 +33,14 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from functions.job_api import Unauthorized, user_id_of
+from functions.job_api import USER_PREFIX, Unauthorized, user_id_of
 from shared.clients.bedrock import GatewayChat
 from shared.clients.embeddings import Embedder, GatewayEmbedder
 from shared.clients.errors import ExternalApiError
+from shared.clients.google_oauth import GoogleOAuth, InvalidIdToken, OAuthExchanger
 from shared.clients.interests import GatewayInterestExtractor, InterestExtractor
 from shared.clients.secrets import (
+    SECRET_GOOGLE_CLIENT_SECRET,
     SECRET_LLM_API_KEY,
     SECRET_LLM_BASE_URL,
     SECRET_YOUTUBE,
@@ -64,6 +69,8 @@ from shared.rules.taste import (
 from shared.schemas.api import ErrorBody, ErrorResponse
 from shared.schemas.items import UserInterest, UserItem, UserPreferences, YoutubeLink
 from shared.schemas.taste import (
+    AuthRequest,
+    AuthResponse,
     ChannelInfo,
     ChannelTasteLabel,
     ChannelVideo,
@@ -95,6 +102,7 @@ class Deps:
     extractor: InterestExtractor  # 결정 0011: 구독·좋아요 전체에서 관심사 제안
     embedder: Embedder
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    oauth: OAuthExchanger | None = None  # 결정 0012: 로그인 코드 교환(Client secret이 있을 때)
 
 
 def _response(status: int, body: BaseModel) -> dict[str, Any]:
@@ -251,16 +259,12 @@ def _labels(candidates: list[ChannelInfo], deps: Deps, now: int) -> dict[str, Ch
     return labels
 
 
-def import_youtube(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str, Any]:
-    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
-    token = headers.get(ACCESS_TOKEN_HEADER)
-    if not token:
-        return _error(400, "MISSING_TOKEN", "google access token header is required")
-
+def _import(user_id: str, access_token: str, deps: Deps) -> YoutubeImportResponse | dict[str, Any]:
+    """구독·좋아요를 한 번 읽어 취향 프로필과 관심사를 만들고 저장한다. 실패하면 오류 응답(dict)."""
     now_dt = deps.clock()
     now = int(now_dt.timestamp())
     try:
-        mine = deps.youtube_for(token)
+        mine = deps.youtube_for(access_token)
         subscriptions = mine.subscription_channel_ids()
         liked = mine.liked_videos()
     except ExternalApiError as e:
@@ -315,14 +319,62 @@ def import_youtube(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str,
         interests=interests,  # 결정 0011: 관심사(이름·비중·검색어·근거 ID·벡터)
     )
     deps.repos.users.put(user.model_copy(update={"youtube": link}))
+    return YoutubeImportResponse(
+        channels=shown,
+        style_profile=profile,
+        interests=_interest_views(interests, user.preferences.hidden_interests, titles),
+        subscriptions_checked=len(subscriptions),
+        liked_checked=len(liked),
+    )
+
+
+def import_youtube(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str, Any]:
+    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    token = headers.get(ACCESS_TOKEN_HEADER)
+    if not token:
+        return _error(400, "MISSING_TOKEN", "google access token header is required")
+    result = _import(user_id, token, deps)
+    return result if isinstance(result, dict) else _response(200, result)
+
+
+def auth_google(event: dict[str, Any], deps: Deps) -> dict[str, Any]:
+    """결정 0012: 코드 → ID 토큰 + 액세스 토큰. 연결이 없거나 만료면 바로 분석. 토큰 저장 안 함."""
+    if deps.oauth is None:
+        return _error(501, "LOGIN_NOT_CONFIGURED", "google login is not configured")
+    try:
+        req = AuthRequest.model_validate(_body(event))
+    except (ValueError, ValidationError):
+        return _error(400, "INVALID_REQUEST", "request body is invalid")
+    try:
+        grant = deps.oauth.exchange(req.code)
+    except ExternalApiError as e:
+        if e.status is not None and 400 <= e.status < 500:
+            logger.warning("google code rejected status=%s reason=%s", e.status, e.reason or "-")
+            return _error(401, "INVALID_CODE", "google sign-in code was rejected")
+        raise
+    except InvalidIdToken as e:
+        logger.warning("id token rejected: %s", e)  # 사유만(토큰 내용은 남기지 않는다)
+        return _error(401, "INVALID_CODE", "google sign-in could not be verified")
+
+    user_id = USER_PREFIX + grant.sub
+    now = deps.clock()
+    user = deps.repos.users.get_or_new(user_id)
+    fresh = user.youtube is not None and user.youtube.linked and now < user.youtube.resync_due_at
+    imported: YoutubeImportResponse | None = None
+    youtube_error: str | None = None
+    if not grant.youtube_granted:
+        youtube_error = "YOUTUBE_NOT_GRANTED"  # 동의 창에서 YouTube 체크를 껐다
+    elif req.reimport or not fresh:
+        result = _import(user_id, grant.access_token, deps)
+        if isinstance(result, dict):
+            youtube_error = json.loads(result["body"])["error"]["code"]
+        else:
+            imported = result
+    me = _me(deps.repos.users.get_or_new(user_id), deps.clock())
     return _response(
         200,
-        YoutubeImportResponse(
-            channels=shown,
-            style_profile=profile,
-            interests=_interest_views(interests, user.preferences.hidden_interests, titles),
-            subscriptions_checked=len(subscriptions),
-            liked_checked=len(liked),
+        AuthResponse(
+            id_token=grant.id_token, me=me, imported=imported, youtube_error=youtube_error
         ),
     )
 
@@ -336,7 +388,16 @@ ROUTES: dict[str, Callable[[dict[str, Any], str, Deps], dict[str, Any]]] = {
 }
 
 
+PUBLIC_AUTH_ROUTE = "POST /public/auth/google"  # JWT 없음: 아직 ID 토큰이 없다(결정 0012)
+
+
 def run(event: dict[str, Any], deps: Deps) -> dict[str, Any]:
+    if event.get("routeKey") == PUBLIC_AUTH_ROUTE:
+        try:
+            return auth_google(event, deps)
+        except Exception:
+            logger.exception("api_me auth failed")
+            return _error(500, "INTERNAL", "internal error")
     route = ROUTES.get(event.get("routeKey", ""))
     if route is None:
         return _error(404, "NOT_FOUND", "route not found")
@@ -371,7 +432,20 @@ def _deps() -> Deps:
             api_key=get_secret(SECRET_LLM_API_KEY),
             base_url=get_secret(SECRET_LLM_BASE_URL),
         ),
+        oauth=_oauth(s),
     )
+
+
+def _oauth(s: Settings) -> OAuthExchanger | None:
+    """Client ID(환경 변수)와 Client secret(keys.json)이 다 있을 때만 로그인 코드 교환을 켠다."""
+    if not s.google_client_id:
+        return None
+    try:
+        secret = get_secret(SECRET_GOOGLE_CLIENT_SECRET)
+    except RuntimeError:
+        logger.warning("google_client_secret is not in the keys file; /public/auth/google is off")
+        return None
+    return GoogleOAuth(s.google_client_id, secret, clock=time.time)
 
 
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
