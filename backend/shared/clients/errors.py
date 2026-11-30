@@ -5,6 +5,7 @@ class ExternalApiError(Exception):
     def __init__(self, service: str, status: int | None, reason: str = "") -> None:
         self.service = service
         self.status = status
+        self.reason = reason
         super().__init__(f"{service} request failed (status={status}) {reason}".rstrip())
 
 

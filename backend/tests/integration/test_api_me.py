@@ -171,19 +171,34 @@ def test_import_needs_login_and_token(deps: Deps) -> None:
     assert call(deps, event("POST /me/youtube/import"))[0] == 400
 
 
-def test_rejected_youtube_token_is_401(repos: Repos, settings: Settings) -> None:
+@pytest.mark.parametrize(
+    ("status", "reason", "expected"),
+    [
+        (401, "", (401, "YOUTUBE_TOKEN_REJECTED")),
+        (403, "insufficientPermissions", (401, "YOUTUBE_TOKEN_REJECTED")),
+        (403, "accessNotConfigured", (503, "YOUTUBE_API_DISABLED")),  # OAuth 프로젝트에 API 꺼짐
+        (403, "youtubeSignupRequired", (409, "YOUTUBE_NO_CHANNEL")),
+        (404, "channelNotFound", (409, "YOUTUBE_NO_CHANNEL")),
+    ],
+)
+def test_rejected_youtube_import_explains_why(
+    repos: Repos, settings: Settings, status: int, reason: str, expected: tuple[int, str]
+) -> None:
     deps = Deps(
         settings=settings,
         repos=repos,
         youtube=FakeYouTube({}, []),
-        youtube_for=FakeYouTubeUser(reject=True).for_token,
+        youtube_for=FakeYouTubeUser(
+            reject=True, reject_status=status, reject_reason=reason
+        ).for_token,
         labeler=FakeTasteLabeler({}),
         extractor=FakeInterestExtractor([]),
         embedder=FakeEmbedder(),
         clock=lambda: NOW,
     )
-    status, body = call(deps, event("POST /me/youtube/import", token=TOKEN))
-    assert status == 401 and body["error"]["code"] == "YOUTUBE_TOKEN_REJECTED"
+    got, body = call(deps, event("POST /me/youtube/import", token=TOKEN))
+    assert (got, body["error"]["code"]) == expected
+    assert repos.users.get("google:" + SUB) is None  # 실패하면 아무것도 저장하지 않는다
 
 
 def test_confirm_saves_only_candidate_channels(deps: Deps, repos: Repos) -> None:

@@ -20,6 +20,8 @@ const date = (iso?: string) =>
 
 function importErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
+    if (err.code === "YOUTUBE_API_DISABLED") return "서버 설정 문제로 유튜브를 읽지 못했어요(YouTube API 꺼짐). 관리자에게 알려 주세요.";
+    if (err.code === "YOUTUBE_NO_CHANNEL") return "이 Google 계정에는 유튜브 채널이 없어 구독·좋아요를 읽을 수 없어요.";
     if (err.code === "YOUTUBE_TOKEN_REJECTED") return "유튜브 읽기 권한이 허용되지 않았어요. 다시 연결할 때 권한을 허용해 주세요.";
     if (err.status === 503 || err.status === 504) return "분석이 30초를 넘겨 끊겼어요. 잠시 후 다시 시도해 주세요.";
     return "유튜브를 분석하지 못했어요. 잠시 후 다시 시도해 주세요.";
@@ -83,7 +85,7 @@ export default function TastePanel({ api, auth, user, onUnauthorized }: Props) {
 
   const guard = <T,>(p: Promise<T>) =>
     p.catch((err: unknown) => {
-      if (err instanceof ApiError && err.status === 401 && err.code !== "YOUTUBE_TOKEN_REJECTED") onUnauthorized();
+      if (err instanceof ApiError && err.status === 401 && !err.code.startsWith("YOUTUBE_")) onUnauthorized();
       throw err;
     });
 
@@ -95,7 +97,7 @@ export default function TastePanel({ api, auth, user, onUnauthorized }: Props) {
 
   const connect = useMutation({
     mutationFn: async () => {
-      const accessToken = await auth.requestYoutubeToken(); // 저장하지 않고 이 요청에만 쓴다
+      const accessToken = await auth.requestYoutubeToken(user.sub); // 저장하지 않고 이 요청에만 쓴다
       return guard(api.importYoutube(user.idToken, accessToken));
     },
     onSuccess: (res) => {

@@ -28,8 +28,9 @@ export interface AuthClient {
   renderButton(el: HTMLElement): void;
   /** 전에 로그인한 사용자를 조용히 다시 로그인시킨다(ID 토큰 갱신). 안 되면 아무 일 없음. */
   promptSilently(): void;
-  /** 유튜브 읽기 전용 액세스 토큰. 팝업을 닫거나 거절하면 reject. */
-  requestYoutubeToken(): Promise<string>;
+  /** 유튜브 읽기 전용 액세스 토큰. loginHint(로그인한 계정의 sub)로 같은 계정을 고르게 한다.
+   *  팝업을 닫거나 거절하면 reject. */
+  requestYoutubeToken(loginHint?: string): Promise<string>;
   signOut(): void;
 }
 
@@ -102,6 +103,7 @@ interface GoogleOAuthApi {
   initTokenClient(config: {
     client_id: string;
     scope: string;
+    login_hint?: string;
     callback: (r: TokenResponse) => void;
     error_callback?: (e: { type?: string }) => void;
   }): { requestAccessToken(options?: Record<string, unknown>): void };
@@ -152,12 +154,13 @@ export function createGoogleAuth(clientId: string): AuthClient {
     promptSilently() {
       if (window.google?.accounts) gis().id.prompt();
     },
-    async requestYoutubeToken() {
+    async requestYoutubeToken(loginHint) {
       await loadGis();
       return new Promise<string>((resolve, reject) => {
         const client = gis().oauth2.initTokenClient({
           client_id: clientId,
           scope: YOUTUBE_SCOPE,
+          login_hint: loginHint, // 로그인한 계정으로 바로 진행(계정 선택 창을 건너뜀)
           callback: (r) => (r.access_token ? resolve(r.access_token) : reject(new Error(r.error ?? "denied"))),
           error_callback: (e) => reject(new Error(e.type ?? "popup_closed")),
         });

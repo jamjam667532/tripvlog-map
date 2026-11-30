@@ -62,10 +62,13 @@ class FakeYouTubeUser:
         liked: Sequence[ChannelVideo] = (),
         *,
         reject: bool = False,
+        reject_reason: str = "",
+        reject_status: int = 401,
     ) -> None:
         self._subscriptions = list(subscriptions)
         self._liked = list(liked)
         self._reject = reject
+        self._error = ExternalApiError("youtube", reject_status, reject_reason)
         self.tokens: list[str] = []
 
     def for_token(self, token: str) -> "FakeYouTubeUser":
@@ -74,12 +77,12 @@ class FakeYouTubeUser:
 
     def subscription_channel_ids(self) -> list[str]:
         if self._reject:
-            raise ExternalApiError("youtube", 401)
+            raise self._error
         return list(self._subscriptions)
 
     def liked_videos(self) -> list[ChannelVideo]:
         if self._reject:
-            raise ExternalApiError("youtube", 401)
+            raise self._error
         return list(self._liked)
 
 

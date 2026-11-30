@@ -80,6 +80,9 @@ ACCESS_TOKEN_HEADER = "x-google-access-token"
 MAX_CHANNELS_CHECKED = 250  # 구독 200 + 좋아요 영상의 채널
 MAX_TRAVEL_CHANNELS = 50  # 취향 프로필에 담는 구독 여행 채널 상한
 MAX_INTEREST_CHANNELS = 200  # 관심사 추출에 보내는 구독 채널 상한(결정 0011)
+# YouTube 오류 이유 코드 → 화면 안내(OAuth 프로젝트에 API 꺼짐 / 채널 없는 계정)
+YOUTUBE_API_DISABLED = {"accessNotConfigured", "SERVICE_DISABLED"}
+YOUTUBE_NO_CHANNEL = {"youtubeSignupRequired", "channelNotFound"}
 
 
 @dataclass(frozen=True)
@@ -261,9 +264,14 @@ def import_youtube(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str,
         subscriptions = mine.subscription_channel_ids()
         liked = mine.liked_videos()
     except ExternalApiError as e:
-        if e.status in (401, 403):
-            return _error(401, "YOUTUBE_TOKEN_REJECTED", "youtube access was not granted")
-        raise
+        if e.status not in (401, 403, 404):
+            raise
+        logger.warning("youtube import rejected status=%s reason=%s", e.status, e.reason or "-")
+        if e.reason in YOUTUBE_API_DISABLED:
+            return _error(503, "YOUTUBE_API_DISABLED", "youtube data api is not enabled")
+        if e.reason in YOUTUBE_NO_CHANNEL:
+            return _error(409, "YOUTUBE_NO_CHANNEL", "this google account has no youtube channel")
+        return _error(401, "YOUTUBE_TOKEN_REJECTED", "youtube access was not granted")
 
     channel_ids = list(dict.fromkeys([*subscriptions, *(v.channel_id for v in liked)]))
     infos = deps.youtube.channels(channel_ids[:MAX_CHANNELS_CHECKED])

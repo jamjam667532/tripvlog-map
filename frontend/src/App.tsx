@@ -116,7 +116,8 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
           {api.mode === "mock" && <span className="rounded bg-[#E2703A] px-2 py-0.5 text-xs font-bold">시연 모드</span>}
           {authClient &&
             (user ? (
-              <div className="flex items-center gap-2">
+              // key: 로그인 전 div(Google 버튼이 들어 있음)를 재사용하지 않게 한다
+              <div key="signed-in" className="flex items-center gap-2">
                 {user.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" className="h-7 w-7 rounded-full" />}
                 <span className="hidden text-sm sm:inline">{user.name ?? "로그인됨"}</span>
                 <button
@@ -131,7 +132,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
                 </button>
               </div>
             ) : (
-              <div ref={buttonRef} aria-label="Google 로그인" />
+              <div key="sign-in" ref={buttonRef} aria-label="Google 로그인" />
             ))}
         </div>
       </header>
