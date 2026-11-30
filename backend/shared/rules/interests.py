@@ -32,6 +32,39 @@ LEXICAL_BONUS = 0.15  # 관심사 검색어 단어가 영상 제목·설명에 �
 MAX_EVIDENCE_TEXTS = 10  # 관심사 벡터에 섞는 근거 글 수(임베딩 비용 상한)
 # 검색어에 흔히 붙는 말은 단어 일치에서 뺀다
 GENERIC_WORDS = frozenset({"여행", "투어", "명소", "답사", "산책", "쇼핑", "브이로그", "코스"})
+# 관심사 이름이 이것들로만 되어 있으면 버린다: 여행 앱 사용자에게 "여행"은 관심사가 아니고
+# 모든 여행 영상과 비슷해 진짜 관심사를 밀어낸다(구독 여행 채널은 따로 반영한다)
+TRAVEL_LABEL_WORDS = frozenset(
+    {
+        "여행",
+        "해외여행",
+        "국내여행",
+        "일본여행",
+        "세계여행",
+        "배낭여행",
+        "관광",
+        "투어",
+        "브이로그",
+        "여행브이로그",
+        "브이로그여행",
+        "vlog",
+        "travel",
+        "trip",
+    }
+)
+
+
+# "일본 여행"처럼 지역 + 여행 단어뿐인 이름도 일반 여행으로 본다
+TRAVEL_REGION_WORDS = frozenset(
+    {"해외", "국내", "일본", "세계", "유럽", "아시아", "동남아", "미국", "중국", "대만", "외국"}
+)
+
+
+def is_travel_label(label: str) -> bool:
+    words = [w for w in re.split(r"[\s·・,/&+]+", label.lower()) if w]
+    if not words or not any(w in TRAVEL_LABEL_WORDS for w in words):
+        return False
+    return all(w in TRAVEL_LABEL_WORDS or w in TRAVEL_REGION_WORDS for w in words)
 
 
 @dataclass(frozen=True)
@@ -54,7 +87,7 @@ def validate_interests(
     for p in proposals:
         label = " ".join(p.label.split())[:MAX_LABEL_CHARS]
         evidence = list(dict.fromkeys(i for i in p.evidence_ids if i in known_ids))
-        if not label or not evidence or label in seen:
+        if not label or not evidence or label in seen or is_travel_label(label):
             continue
         seen.add(label)
         terms = [" ".join(t.split())[:MAX_TERM_CHARS] for t in p.search_terms]

@@ -66,6 +66,15 @@ def test_validate_interests_keeps_only_evidence_in_input_and_weights_by_count() 
     assert out[1].search_terms == ["역사 여행"]  # 검색어가 없으면 이름으로 만든다
 
 
+def test_plain_travel_interest_is_dropped() -> None:
+    proposals = [
+        InterestProposal(label=lb, evidence_ids=["c1", "c2", "c3"])
+        for lb in ("여행", "해외여행", "여행·브이로그", "일본 여행")
+    ] + [InterestProposal(label="캠핑 여행", evidence_ids=["c1"])]
+    out = validate_interests(proposals, {"c1", "c2", "c3"})
+    assert [i.label for i in out] == ["캠핑 여행"]  # 구체적인 취향은 남는다
+
+
 def test_validate_interests_caps_count_and_length() -> None:
     many = [InterestProposal(label=f"관심사{i}" * 5, evidence_ids=["c"]) for i in range(8)]
     out = validate_interests(many, {"c"}, max_interests=5)
