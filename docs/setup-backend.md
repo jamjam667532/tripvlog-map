@@ -183,6 +183,10 @@ curl -s "$API/public/jobs/<jobId>" -H 'x-guest-access-token: <토큰>'
 5. **첫 로그인 확인:** 화면 오른쪽 위 Google 로그인 → 취향 패널이 보이면 성공. 로그인 직후 요청이 401이면 Authorizer의 issuer가 토큰과 다른 것이다(`https://accounts.google.com` 대신 `accounts.google.com`). `aws apigatewayv2 update-authorizer --api-id <api-id> --authorizer-id <id> --jwt-configuration Audience=<Client ID>,Issuer=accounts.google.com`으로 바꾼다.
 6. **유튜브 연결:** 취향 패널 → "유튜브 연결" → (테스트 모드라 "확인되지 않은 앱" → 고급 → 계속) → 권한 허용 → "이렇게 분석했어요". 30초를 넘기면 504가 나니 api-me 로그의 소요 시간을 확인한다.
 
+## 9. 반복 배포 (한 줄)
+
+코드를 GitHub에 push한 뒤 CloudShell에서 `bash deploy.sh [all|backend|web]`(브랜치는 `BRANCH=`). 받는 법·처음 준비(`web.env`)는 `infra/deploy/README.md`. zip 업로드, S3 업로드, 무효화를 손으로 할 필요가 없다.
+
 ## 막히면 전달할 것
 
 단계 번호, 오류 문구 전체, 함수 이름. 키 값과 `keys.json` 내용은 보내지 않는다.
