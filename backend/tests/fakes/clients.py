@@ -200,11 +200,13 @@ class FakeInterestExtractor:
         self._proposals = list(proposals)
         self._fail = fail
         self.calls = 0
+        self.inputs: list[tuple[list[str], list[str]]] = []
 
     def extract(
         self, channels: Sequence[ChannelInfo], liked: Sequence[ChannelVideo]
     ) -> list[InterestProposal]:
         self.calls += 1
+        self.inputs.append(([c.channel_id for c in channels], [v.video_id for v in liked]))
         if self._fail:
             raise ExternalApiError("llm-gateway", 500)
         return list(self._proposals)

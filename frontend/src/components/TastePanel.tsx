@@ -187,7 +187,8 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
           {interests.length ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm text-stone-600">
-                관심사마다 테마 영상을 찾아 <b>관심사 영상 3개 + 일반 영상 2개</b>를 분석해요. 끈 관심사는 쓰지 않아요.
+                비중이 높은 관심사로 테마 영상을 찾아 <b>관심사 영상 3개 + 일반 영상 2개</b>를 분석해요. 끈 관심사는 쓰지
+                않아요.
               </p>
               <ul className="flex flex-col gap-2">
                 {interests.map((i) => (

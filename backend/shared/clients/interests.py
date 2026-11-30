@@ -17,7 +17,7 @@ from shared.clients.prompts import load_prompt
 from shared.schemas.taste import ChannelInfo, ChannelVideo, InterestProposal, InterestProposals
 
 INTERESTS_VERSION = "interests-v1"  # 프롬프트·스키마가 바뀌면 올린다
-MAX_DESCRIPTION_CHARS = 120
+MAX_DESCRIPTION_CHARS = 60  # 구독 500개까지 보내므로 설명은 앞부분만
 
 
 class InterestExtractor(Protocol):

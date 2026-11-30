@@ -72,6 +72,17 @@ def test_validate_interests_caps_count_and_length() -> None:
     assert len(out) == 5 and all(len(i.label) <= 20 for i in out)
 
 
+def test_validate_interests_keeps_the_five_with_most_evidence_and_reweights() -> None:
+    ids = {f"c{i}" for i in range(20)}
+    proposals = [
+        InterestProposal(label=f"관심사{n}", evidence_ids=[f"c{i}" for i in range(n)])
+        for n in (1, 2, 3, 4, 5, 6, 7, 8)
+    ]
+    out = validate_interests(proposals, ids, max_interests=5)
+    assert [i.label for i in out] == ["관심사8", "관심사7", "관심사6", "관심사5", "관심사4"]
+    assert sum(i.weight for i in out) == pytest.approx(1.0, abs=0.02)
+
+
 def test_cosine_and_theme_score_use_interest_weight() -> None:
     assert cosine([1, 0], [1, 0]) == pytest.approx(1.0)
     assert cosine([1, 0], [0, 1]) == 0.0

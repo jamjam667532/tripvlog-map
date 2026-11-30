@@ -201,7 +201,10 @@ def run(event: JobInput, deps: Deps) -> CollectOutput:
     profile = profile_of(user, now_dt)
     interests = active_interests(user, now_dt) if deps.embedder is not None else []
     theme_ids = merge_round_robin(
-        [_search(deps, q, "relevance", after, now) for q in theme_queries(interests, dest)]
+        [
+            _search(deps, q, "relevance", after, now)
+            for q in theme_queries(interests, dest, limit=s.theme_searches)
+        ]
     )
     metas = _metas(deps, list(dict.fromkeys([*ids, *theme_ids])), now)
     picked = select_videos(
@@ -235,6 +238,7 @@ def run(event: JobInput, deps: Deps) -> CollectOutput:
             themed,
             max_videos=s.max_videos_per_job,
             max_spares=s.spare_videos_per_job,
+            max_personalized=s.max_personalized,
         )
     elif personal:
         picked = personal_first(

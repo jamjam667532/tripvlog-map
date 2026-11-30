@@ -48,7 +48,7 @@ def validate_interests(
     *,
     max_interests: int = MAX_INTERESTS,
 ) -> list[ValidInterest]:
-    """입력에 없는 근거 ID는 버리고, 근거가 없는 관심사도 버린다. 비중 = 근거 수 / 전체 근거 수."""
+    """입력에 없는 근거 ID·근거 없는 관심사는 버린다. 비중 = 근거 수 / 고른 관심사의 근거 합."""
     kept: list[tuple[str, list[str], list[str]]] = []
     seen: set[str] = set()
     for p in proposals:
@@ -60,10 +60,11 @@ def validate_interests(
         terms = [" ".join(t.split())[:MAX_TERM_CHARS] for t in p.search_terms]
         terms = list(dict.fromkeys(t for t in terms if t))[:MAX_TERMS] or [f"{label} 여행"]
         kept.append((label, terms, evidence))
+    # 근거가 많은 순으로 max_interests개를 고른 뒤, 고른 것끼리 비중을 나눈다(AI는 최대 8개 제안)
+    kept.sort(key=lambda x: (-len(x[2]), x[0]))
+    kept = kept[:max_interests]
     total = sum(len(e) for _, _, e in kept)
-    out = [ValidInterest(lb, round(len(e) / total, 2), t, e) for lb, t, e in kept]
-    out.sort(key=lambda x: (-x.weight, x.label))
-    return out[:max_interests]
+    return [ValidInterest(lb, round(len(e) / total, 2), t, e) for lb, t, e in kept]
 
 
 def interest_text(label: str, terms: Sequence[str]) -> str:

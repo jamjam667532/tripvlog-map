@@ -47,6 +47,10 @@ class Settings:
     bedrock_interpreter_model_id: str | None = None
     bedrock_structured_output: bool = True
     embedding_model_id: str | None = None  # 학교 게이트웨이 임베딩 별칭(결정 0011)
+    # 결정 0011 구성: 테마 검색할 상위 관심사 수(검색 1회 = 100 unit), 요청 5개 중 개인화 자리.
+    # 지금 값은 확인·시연용. 관심사 5개를 다 쓰려면 THEME_SEARCHES=5
+    theme_searches: int = 2
+    max_personalized: int = 3
     google_client_id: str | None = None  # 공개 값. Client secret은 keys.json(결정 0012)
     gemini_model: str | None = None
     gemini_media_resolution: str = "MEDIA_RESOLUTION_LOW"
@@ -91,6 +95,8 @@ class Settings:
             bedrock_structured_output=e.get("BEDROCK_STRUCTURED_OUTPUT", "true").lower() == "true",
             embedding_model_id=_opt(e, "EMBEDDING_MODEL_ID"),
             google_client_id=_opt(e, "GOOGLE_CLIENT_ID"),
+            theme_searches=_int(e, "THEME_SEARCHES", d.theme_searches),
+            max_personalized=_int(e, "MAX_PERSONALIZED", d.max_personalized),
             gemini_model=_opt(e, "GEMINI_MODEL"),
             gemini_media_resolution=e.get("GEMINI_MEDIA_RESOLUTION", d.gemini_media_resolution),
             gemini_models=tuple(

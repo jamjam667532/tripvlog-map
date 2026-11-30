@@ -84,9 +84,9 @@ from shared.settings import Settings, require
 logger = logging.getLogger(__name__)
 
 ACCESS_TOKEN_HEADER = "x-google-access-token"
-MAX_CHANNELS_CHECKED = 250  # 구독 200 + 좋아요 영상의 채널
+MAX_CHANNELS_CHECKED = 600  # 구독 500 + 좋아요 영상의 채널
 MAX_TRAVEL_CHANNELS = 50  # 취향 프로필에 담는 구독 여행 채널 상한
-MAX_INTEREST_CHANNELS = 200  # 관심사 추출에 보내는 구독 채널 상한(결정 0011)
+MAX_INTEREST_CHANNELS = 500  # 관심사 추출에 보내는 구독 채널 상한(결정 0011)
 # YouTube 오류 이유 코드 → 화면 안내(OAuth 프로젝트에 API 꺼짐 / 채널 없는 계정)
 YOUTUBE_API_DISABLED = {"accessNotConfigured", "SERVICE_DISABLED"}
 YOUTUBE_NO_CHANNEL = {"youtubeSignupRequired", "channelNotFound"}
@@ -201,7 +201,11 @@ def _interests(
 ) -> list[UserInterest]:
     """관심사: Bedrock 제안 → 근거 검증(입력에 있는 ID만) → 임베딩. 실패하면 빈 목록으로 계속."""
     try:
-        proposals = deps.extractor.extract(infos[:MAX_INTEREST_CHANNELS], liked)
+        # 같은 구독·좋아요면 같은 입력이 되게 ID 순으로(순서가 바뀌면 AI 답이 흔들린다)
+        proposals = deps.extractor.extract(
+            sorted(infos[:MAX_INTEREST_CHANNELS], key=lambda c: c.channel_id),
+            sorted(liked, key=lambda v: v.video_id),
+        )
         valid = validate_interests(
             proposals, {c.channel_id for c in infos} | {v.video_id for v in liked}
         )

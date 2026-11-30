@@ -24,7 +24,7 @@ MAX_IDS_PER_VIDEOS_CALL = 50
 LIST_UNITS = 1  # channels·playlistItems·subscriptions·videos(myRating) 1쪽
 PAGE_SIZE = 50
 MAX_TAGS = 20
-MAX_SUBSCRIPTION_PAGES = 4  # 구독 최대 200개
+MAX_SUBSCRIPTION_PAGES = 10  # 구독 최대 500개(관심사가 잘린 일부로 흔들리지 않게)
 MAX_LIKED_PAGES = 2  # 좋아요 최대 100개
 
 SearchOrder = Literal["relevance", "date"]

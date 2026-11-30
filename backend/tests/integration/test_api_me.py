@@ -392,3 +392,11 @@ def test_bad_body_and_missing_config(deps: Deps, with_oauth: Deps) -> None:
 def test_sign_in_route_does_not_open_other_routes_without_jwt(with_oauth: Deps) -> None:
     resp = run({"routeKey": "GET /me/preferences", "headers": {}}, with_oauth)
     assert resp["statusCode"] == 401
+
+
+def test_interest_input_is_sorted_so_same_youtube_gives_same_prompt(
+    deps: Deps, extractor: FakeInterestExtractor
+) -> None:
+    call(deps, event("POST /me/youtube/import", token=TOKEN))
+    channels, liked = extractor.inputs[-1]
+    assert channels == sorted(channels) and liked == sorted(liked)
