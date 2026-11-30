@@ -22,7 +22,7 @@ from botocore.exceptions import ClientError
 
 from shared.repos import Repos, analysis_key, live_result_key, result_key, with_refs
 from shared.rules.aggregation import aggregate_places, job_status, successful_channels
-from shared.rules.area import area_groups
+from shared.rules.area import area_groups, destination_key, near_destination
 from shared.rules.evidence import choose_display_name
 from shared.rules.interests import place_theme_boosts
 from shared.rules.ranking import rank_places
@@ -174,9 +174,22 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
         theme_boosts=boosts,
         companion=job.request.companion,
     )
-    coords = repos.coords.get_many([r.place_id for r in ranked], now=int(now.timestamp()))
+    dest_key = destination_key(job.request.destination)
+    coords = repos.coords.get_many(
+        [*(r.place_id for r in ranked), dest_key], now=int(now.timestamp())
+    )
+    center = (coords[dest_key].lat, coords[dest_key].lng) if dest_key in coords else None
+    # 목적지 밖 장소(다른 도시를 다룬 영상에서 온 것)는 뺀다
+    near = near_destination(
+        [
+            (r.place_id, coords[r.place_id].lat, coords[r.place_id].lng)
+            for r in ranked
+            if r.place_id in coords
+        ],
+        center,
+    )
     # TODO(decision 0004-4): 좌표가 만료된 장소는 지도 결과에서 빼고 순위를 다시 매긴다
-    pinned = [r for r in ranked if r.place_id in coords]
+    pinned = [r for r in ranked if r.place_id in near]
     areas = area_groups(
         [(r.place_id, coords[r.place_id].lat, coords[r.place_id].lng) for r in pinned]
     )

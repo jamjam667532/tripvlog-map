@@ -268,3 +268,25 @@ def test_places_inherit_video_theme_score_and_names(
     _, s3 = aws
     body = json.loads(s3.get_object(Bucket=settings.bucket, Key=out.result_s3_key)["Body"].read())
     assert [(p["placeId"], p["themes"]) for p in body["places"]] == [("P_b", ["건축"]), ("P_a", [])]
+
+
+def test_places_far_from_destination_are_left_out(
+    repos: Repos, settings: Settings, aws: tuple[Any, Any]
+) -> None:
+    """목적지 제목만 걸친 다른 도시 영상의 장소는 뺀다(교토 검색에 경주, 2026-12-01)."""
+    from shared.rules.area import destination_key
+
+    job = _job(repos, [ref("v1", "c1"), ref("v2", "c2")])
+    repos.coords.put(
+        destination_key("오사카"), GeoPoint(lat=34.69, lng=135.50), now=NOW_EPOCH, ttl_days=25
+    )
+    _place(repos, "P_osaka", "도톤보리", "ATTRACTION", 34.67, 135.50)
+    _place(repos, "P_gyeongju", "불국사", "ATTRACTION", 35.79, 129.33)
+    repos.places.put_evidence(evidence("P_osaka", "c1", "v1", 10))
+    repos.places.put_evidence(evidence("P_gyeongju", "c2", "v2", 20))
+    repos.places.put_evidence(evidence("P_gyeongju", "c1", "v1", 30))  # 방문 채널이 더 많아도
+    out = _aggregate(repos, settings, job)
+    _, s3 = aws
+    body = json.loads(s3.get_object(Bucket=settings.bucket, Key=out.result_s3_key)["Body"].read())
+    assert [p["placeId"] for p in body["places"]] == ["P_osaka"]
+    assert body["places"][0]["rank"] == 1

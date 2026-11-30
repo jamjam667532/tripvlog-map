@@ -16,6 +16,7 @@ from typing import Any
 from shared.clients.places import PlacesClient, PlacesTextSearch
 from shared.clients.secrets import SECRET_PLACES, get_secret
 from shared.repos import Repos, analysis_key, with_metrics, with_ref_state
+from shared.rules.area import destination_key
 from shared.rules.evidence import display_name, evidence_span
 from shared.rules.matching import match_candidate
 from shared.schemas.events import InterpretOutput, MatchOutput
@@ -76,6 +77,10 @@ def run(event: InterpretOutput, deps: Deps) -> MatchOutput:
     calls_before = int(getattr(deps.places, "calls", 0))
 
     bias = deps.places.locate(destination)
+    if bias is not None:  # 집계가 목적지 밖 장소를 거를 때 쓴다(좌표 캐시 규칙대로 25일)
+        repos.coords.put(
+            destination_key(destination), bias, now=now_epoch, ttl_days=s.coord_ttl_days
+        )
     repos.places.delete_evidence_for_video(video_id, version)  # 재분석이면 이전 근거를 지운다
     confirmed: dict[str, ConfirmedMatch] = {}
     unconfirmed: list[UnconfirmedMatch] = []

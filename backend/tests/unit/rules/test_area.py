@@ -23,3 +23,38 @@ def test_choose_display_name_majority_then_channel_order() -> None:
     ) == ("이치란")
     assert choose_display_name([("c2", "B"), ("c1", "A")]) == "A"
     assert choose_display_name([]) is None
+
+
+KYOTO = (35.0116, 135.7681)
+NARA = (34.6851, 135.8048)  # 약 36 km
+GYEONGJU = (35.8562, 129.2247)  # 약 600 km
+OSAKA = (34.6937, 135.5023)  # 약 43 km
+
+
+def test_far_places_from_destination_are_dropped() -> None:
+    from shared.rules.area import near_destination
+
+    pts = [("kinkaku", 35.0394, 135.7292), ("nara", *NARA), ("gyeongju", *GYEONGJU)]
+    assert near_destination(pts, KYOTO) == {"kinkaku", "nara"}
+
+
+def test_without_center_the_median_resists_a_few_far_places() -> None:
+    from shared.rules.area import near_destination
+
+    pts = [(f"k{i}", KYOTO[0] + i * 0.01, KYOTO[1]) for i in range(5)]
+    pts += [("g1", *GYEONGJU), ("g2", GYEONGJU[0] + 0.01, GYEONGJU[1])]
+    assert near_destination(pts, None) == {f"k{i}" for i in range(5)}
+
+
+def test_distance_and_destination_key() -> None:
+    from shared.rules.area import destination_key, distance_km
+
+    assert 40 < distance_km(KYOTO, OSAKA) < 47
+    assert destination_key("  교토 ") == "DEST#교토"
+    assert near_destination_empty()
+
+
+def near_destination_empty() -> bool:
+    from shared.rules.area import near_destination
+
+    return near_destination([], None) == set()
