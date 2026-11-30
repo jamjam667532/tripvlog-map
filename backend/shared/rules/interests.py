@@ -205,7 +205,7 @@ def compose(
     max_personal: int = 2,
     min_score: float = MIN_THEME_SCORE,
 ) -> tuple[Selection, dict[str, tuple[str, float | None]]]:
-    """개인화 자리(구독 채널 영상 → 관심사 유사도 순, 기준 이상만)를 채우고 나머지는 일반 선택으로.
+    """개인화 자리(구독 채널 영상 → 관심사별로 돌아가며 1개씩, 기준 이상만)를 채우고 나머지는 일반.
 
     채널당 1개. 돌려주는 dict는 영상 ID → (관심사 이름, 점수). 일반 자리 영상은 없다.
     """
@@ -223,11 +223,20 @@ def compose(
             break
         if meta.channel_id not in channels:
             take(meta, SUBSCRIBED_THEME, None)
-    for t in sorted(themed, key=lambda x: -x.score):
-        if len(chosen) >= max_personalized:
-            break
-        if t.score >= min_score and t.meta.channel_id not in channels:
-            take(t.meta, t.theme, t.score)
+    # 관심사마다 돌아가며 1개씩(1위가 높은 관심사부터). 점수순으로만 고르면 도시와 늘 겹치는
+    # 관심사(예: 음식)가 자리를 다 차지한다(나고야 2026-12-01)
+    by_theme: dict[str, list[Themed]] = {}
+    for t in sorted(themed, key=lambda x: (-x.score, x.meta.video_id)):
+        if t.score >= min_score:
+            by_theme.setdefault(t.theme, []).append(t)
+    queues = sorted(by_theme.values(), key=lambda q: (-q[0].score, q[0].theme))
+    while len(chosen) < max_personalized and any(queues):
+        for q in queues:
+            while q and q[0].meta.channel_id in channels:
+                q.pop(0)
+            if q and len(chosen) < max_personalized:
+                t = q.pop(0)
+                take(t.meta, t.theme, t.score)
 
     ids = {m.video_id for m in chosen}
     rest = [

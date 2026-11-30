@@ -143,6 +143,25 @@ def test_compose_three_personalized_then_general() -> None:
     assert themes == {"p1": (SUBSCRIBED_THEME, None), "t1": ("건축", 0.40), "t2": ("애니", 0.30)}
 
 
+def test_compose_takes_one_video_per_interest_before_repeating() -> None:
+    """도시와 늘 겹치는 관심사(음식)가 점수로 자리를 다 차지하지 않는다(나고야 2026-12-01)."""
+    general = Selection(chosen=[meta(f"g{i}", f"gc{i}") for i in range(5)], spares=[])
+    themed = [
+        Themed(meta("f1", "fc1"), "음식", 0.55),
+        Themed(meta("f2", "fc2"), "음식", 0.50),
+        Themed(meta("f3", "fc3"), "음식", 0.45),
+        Themed(meta("h1", "hc1"), "역사", 0.30),
+        Themed(meta("a1", "ac1"), "건축", 0.28),
+    ]
+    sel, themes = compose(general, [], themed, max_videos=5, max_spares=0)
+    assert [m.video_id for m in sel.chosen][:3] == ["f1", "h1", "a1"]
+    assert {themes[v][0] for v in ("f1", "h1", "a1")} == {"음식", "역사", "건축"}
+
+    only_food = [t for t in themed if t.theme == "음식"]
+    sel, _ = compose(general, [], only_food, max_videos=5, max_spares=0)
+    assert [m.video_id for m in sel.chosen][:3] == ["f1", "f2", "f3"]  # 관심사가 하나면 그 안에서
+
+
 def test_compose_falls_back_to_general_when_nothing_matches() -> None:
     general = Selection(chosen=[meta(f"g{i}", f"gc{i}") for i in range(5)], spares=[])
     sel, themes = compose(
