@@ -6,6 +6,7 @@
 TODO(verify): 각 호출 비용, myRating=like 동작, 업로드 목록 ID(UC→UU) 규칙을 공식 문서로 확인.
 """
 
+import logging
 import re
 import urllib.parse
 from collections.abc import Sequence
@@ -24,6 +25,7 @@ MAX_IDS_PER_VIDEOS_CALL = 50
 LIST_UNITS = 1  # channels·playlistItems·subscriptions·videos(myRating) 1쪽
 PAGE_SIZE = 50
 MAX_TAGS = 20
+logger = logging.getLogger(__name__)
 MAX_SUBSCRIPTION_PAGES = 10  # 구독 최대 500개(관심사가 잘린 일부로 흔들리지 않게)
 MAX_LIKED_PAGES = 2  # 좋아요 최대 100개
 
@@ -124,7 +126,13 @@ class YouTubeDataApi:
                 },
             )
             self.units_used += VIDEOS_UNITS
-            metas.extend(_to_meta(item) for item in data.get("items", []))
+            for item in data.get("items", []):
+                try:
+                    metas.append(_to_meta(item))
+                except ExternalApiError as e:
+                    # 라이브·최초 공개 예정 영상은 재생 시간이 없다. 그 영상만 건너뛴다
+                    # (하나 때문에 영상 고르기 전체가 멈추지 않게, 나고야 2026-12-01)
+                    logger.warning("skip video %s: %s", item.get("id", "?"), e)
         return metas
 
     def channels(self, channel_ids: Sequence[str]) -> list[ChannelInfo]:
