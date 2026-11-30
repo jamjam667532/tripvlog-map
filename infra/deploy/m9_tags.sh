@@ -2,7 +2,7 @@
 # 결정 0013: 장소 태그·스타일 확장 배포. AWS CloudShell(서울)에서 실행한다.
 #   1) CloudShell에 새 backend.zip과 이 파일을 올린다(올리기 전에 rm -f backend.zip m9_tags.sh)
 #   2) bash m9_tags.sh
-# 하는 일: Lambda 10개에 새 코드 + ANALYSIS_VERSION=v5-tags, OBSERVATION_VERSION=v4-seg190.
+# 하는 일: Lambda 10개에 새 코드 + ANALYSIS_VERSION=v5-tags, OBSERVATION_VERSION=v4-seg190, THEME_SEARCHES=5(관심사 5개 모두 테마 검색).
 #   분석 버전이 바뀌어 영상마다 Bedrock 해석을 다시 하지만, Gemini 관찰은 v4 결과를 재사용한다.
 
 P=sgu-clicktotrip
@@ -22,7 +22,7 @@ for f in collect claim observe interpret match aggregate cleanup api-public api-
   if aws lambda update-function-code --function-name "$fn" --zip-file "fileb://$ZIP" --query CodeSize --output text >/dev/null &&
      aws lambda wait function-updated-v2 --function-name "$fn" &&
      aws lambda update-function-configuration --function-name "$fn" \
-       --environment "$(with_env "$fn" ANALYSIS_VERSION=v5-tags OBSERVATION_VERSION=v4-seg190)" \
+       --environment "$(with_env "$fn" ANALYSIS_VERSION=v5-tags OBSERVATION_VERSION=v4-seg190 THEME_SEARCHES=5)" \
        --query LastUpdateStatus --output text >/dev/null &&
      aws lambda wait function-updated-v2 --function-name "$fn"; then
     echo "  ✓ $fn"
