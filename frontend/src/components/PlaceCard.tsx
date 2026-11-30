@@ -67,6 +67,15 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
               ))}
             </span>
           )}
+          {place.tags && place.tags.length > 0 && (
+            <span className="flex flex-wrap gap-1">
+              {place.tags.map((t) => (
+                <span key={t} className="rounded bg-stone-100 px-2 py-0.5 text-xs text-stone-600">
+                  #{t}
+                </span>
+              ))}
+            </span>
+          )}
           {place.pendingEnrichment && (
             <span className="w-fit rounded bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">평가 보강 중</span>
           )}

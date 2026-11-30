@@ -10,6 +10,7 @@ from shared.schemas.common import (
     ChannelId,
     MatchStatus,
     NonEmptyStr,
+    PlaceTag,
     RatingAspect,
     Situation,
     TimeEvidenceKind,
@@ -73,6 +74,9 @@ class ResultPlace(CamelModel):
     time_evidence: list[TimeEvidenceSummary] = Field(default_factory=list)
     evidence: list[EvidenceLink] = Field(default_factory=list)
     themes: list[str] = Field(default_factory=list)  # 결정 0011: 이 장소를 찾게 한 관심사 이름
+    tags: list[PlaceTag] = Field(
+        default_factory=list
+    )  # 영상 근거로 붙은 장소 태그(시장, 야경, 커플 …)
 
 
 class UnconfirmedPlace(CamelModel):

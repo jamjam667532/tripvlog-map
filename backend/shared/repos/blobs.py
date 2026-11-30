@@ -44,3 +44,12 @@ class BlobStore:
     def get_model[M: BaseModel](self, key: str, model: type[M]) -> M:
         body = self._s3.get_object(Bucket=self._bucket, Key=key)["Body"].read()
         return model.model_validate_json(body)
+
+    def find_model[M: BaseModel](self, key: str, model: type[M]) -> M | None:
+        """없으면 None. 형식이 맞지 않는 예전 파일도 None(새로 만든다)."""
+        try:
+            return self.get_model(key, model)
+        except self._s3.exceptions.NoSuchKey:
+            return None
+        except ValueError:
+            return None

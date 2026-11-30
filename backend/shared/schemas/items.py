@@ -15,6 +15,7 @@ from shared.schemas.common import (
     EpochSeconds,
     MatchStatus,
     NonEmptyStr,
+    PlaceTag,
     Ratings,
     Style,
     TimeEvidence,
@@ -159,6 +160,9 @@ class PlaceEvidenceItem(CamelModel):
     video_time_range: VideoTimeRange
     clue_types: list[Literal["SPEECH", "SCREEN_TEXT", "SCENE"]] = Field(default_factory=list)
     ratings: Ratings = Field(default_factory=Ratings)
+    tags: list[PlaceTag] = Field(
+        default_factory=list
+    )  # Bedrock 장소 태그(v5부터, 예전 근거는 빈 목록)
     evidence_text: Annotated[str, Field(max_length=200)]
     visit_time_evidence: list[TimeEvidence] = Field(default_factory=list)
 

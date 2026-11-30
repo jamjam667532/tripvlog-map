@@ -29,6 +29,9 @@ class Settings:
     dynamodb_endpoint: str | None = None  # DynamoDB Local (make local)
 
     analysis_version: str = "v1-haiku45"
+    # Gemini 관찰 결과의 버전. 해석(Bedrock)만 바뀔 때 analysis_version만 올리고 관찰은 재사용한다.
+    # 비우면 analysis_version과 같다
+    observation_version: str | None = None
     max_videos_per_job: int = 5
     spare_videos_per_job: int = 3
     max_replacements_per_job: int = 1
@@ -71,6 +74,7 @@ class Settings:
             bucket=e.get("DATA_BUCKET", d.bucket),
             dynamodb_endpoint=_opt(e, "DYNAMODB_ENDPOINT"),
             analysis_version=e.get("ANALYSIS_VERSION", d.analysis_version),
+            observation_version=_opt(e, "OBSERVATION_VERSION"),
             max_videos_per_job=_int(e, "MAX_VIDEOS_PER_JOB", d.max_videos_per_job),
             spare_videos_per_job=_int(e, "SPARE_VIDEOS_PER_JOB", d.spare_videos_per_job),
             max_replacements_per_job=_int(

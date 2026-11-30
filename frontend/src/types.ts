@@ -1,6 +1,19 @@
 // backend/shared/schemas/api.py, result.py와 같은 형식 (spec §3, §6.4)
 
-export const STYLES = ["맛집", "카페·포토스팟", "관광·역사", "쇼핑", "가성비"] as const;
+// backend shared/schemas/common.py Style. 뒤 6개와 쇼핑은 영상 근거로 붙은 장소 태그로 판단한다
+export const STYLES = [
+  "맛집",
+  "카페·포토스팟",
+  "관광·역사",
+  "쇼핑",
+  "가성비",
+  "시장·길거리",
+  "디저트",
+  "술집·바",
+  "자연·공원",
+  "체험",
+  "야경",
+] as const;
 export type Style = (typeof STYLES)[number];
 
 export const COMPANIONS = ["혼자", "커플", "친구", "가족"] as const;
@@ -95,6 +108,7 @@ export interface ResultPlace {
   ratings: Partial<Record<RatingAspect, RatingCount>>;
   timeEvidence: TimeEvidenceSummary[];
   evidence: EvidenceLink[];
+  tags?: string[]; // 영상 근거로 붙은 장소 태그(시장·길거리, 야경, 커플 …). 예전 분석에는 없다
   themes?: string[]; // 결정 0011: 이 장소를 찾게 한 관심사 이름(로그인 작업만). "구독 채널" 포함
   pendingEnrichment?: boolean; // 평가 보강 중(미리보기 근거만 있음)
   revision?: number; // 근거·평가가 바뀔 때마다 증가

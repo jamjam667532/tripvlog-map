@@ -60,6 +60,7 @@ def _evidence(
         ratings=cand.ratings,
         evidence_text=span.text,
         visit_time_evidence=cand.time_evidence,
+        tags=cand.tags,
     )
 
 

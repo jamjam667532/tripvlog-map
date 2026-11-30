@@ -1,7 +1,9 @@
 """[2-2] observe: Gemini로 영상을 관찰한다 (spec §5.2).
 영상은 내려받지 않고 공개 YouTube URL만 넘긴다.
 
-입력 VideoTask → 관찰 결과를 S3 analysis/{videoId}/{version}/observation.json에 쓰고 키만 돌려준다.
+입력 VideoTask → 관찰 결과를 S3 analysis/{videoId}/{관찰 버전}/observation.json에 쓰고 키만 준다.
+관찰 버전(OBSERVATION_VERSION)의 결과가 이미 있으면 Gemini를 부르지 않고 그것을 쓴다
+(해석만 바뀐 분석 버전에서 관찰을 다시 하지 않는다).
 검증 실패 재요청은 클라이언트가 1회 한다. 그래도 실패하면 예외 → Step Functions Catch → claim(fail).
 Gemini 전역 동시 호출 수는 이 Lambda의 예약 동시성으로 제한한다(M5).
 """
@@ -21,6 +23,7 @@ from shared.clients.gemini import (
 from shared.clients.secrets import SECRET_GEMINI, get_secret
 from shared.repos import Repos, analysis_key, with_metrics
 from shared.schemas.events import ObserveOutput, VideoTask
+from shared.schemas.observation import ObservationResult
 from shared.settings import Settings, require
 
 
@@ -33,10 +36,13 @@ class Deps:
 
 
 def run(event: VideoTask, deps: Deps) -> ObserveOutput:
-    observation = deps.gemini.observe(event.video_id)
-    key = deps.repos.blobs.put_model(
-        analysis_key(event.video_id, event.analysis_version, "observation"), observation.result
-    )
+    version = deps.settings.observation_version or event.analysis_version
+    key = analysis_key(event.video_id, version, "observation")
+    tokens = 0
+    if deps.repos.blobs.find_model(key, ObservationResult) is None:
+        observation = deps.gemini.observe(event.video_id)
+        deps.repos.blobs.put_model(key, observation.result)
+        tokens = observation.tokens
     now = deps.clock()
     deps.repos.video_analysis.record_step(
         event.video_id,
@@ -45,11 +51,9 @@ def run(event: VideoTask, deps: Deps) -> ObserveOutput:
         now=int(now.timestamp()),
         lease_sec=deps.settings.lease_sec,
         observation_s3_key=key,
-        gemini_tokens=observation.tokens,
+        gemini_tokens=tokens,
     )
-    deps.repos.jobs.mutate(
-        str(event.job_id), lambda j: with_metrics(j, gemini_tokens=observation.tokens), now
-    )
+    deps.repos.jobs.mutate(str(event.job_id), lambda j: with_metrics(j, gemini_tokens=tokens), now)
     return ObserveOutput(**event.task_fields(), observation_s3_key=key)
 
 

@@ -4,6 +4,7 @@
      + 명시적 긍정(overall POSITIVE) 채널 수 x POSITIVE_WEIGHT
      + 선호 스타일 일치 x STYLE_WEIGHT
      + 참고 채널 방문 수 x REFERENCE_WEIGHT
+     + 고른 동행 태그가 있으면 COMPANION_WEIGHT
      + 취향 스타일 비율과 겹치는 몫 x TASTE_WEIGHT (로그인 작업, 결정 0010 개정)
      + 이 장소가 나온 영상의 관심사 점수 x THEME_WEIGHT (로그인 작업, 결정 0011)
 """
@@ -12,7 +13,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from shared.rules.aggregation import PlaceAggregate
-from shared.schemas.common import Category, Style
+from shared.schemas.common import Category, Companion, Style
 
 # TODO(tune): experiments/의 dev 라벨로 조정한다
 POSITIVE_WEIGHT = 0.5
@@ -27,6 +28,11 @@ STYLE_CATEGORIES: Mapping[Style, Category] = {
     "카페·포토스팟": "CAFE",
     "관광·역사": "ATTRACTION",
 }
+# 장소 태그(Bedrock이 영상 근거로 붙임)로 판단하는 스타일. 스타일 이름 = 태그 이름
+TAG_STYLES: frozenset[Style] = frozenset(
+    {"쇼핑", "시장·길거리", "디저트", "술집·바", "자연·공원", "체험", "야경"}
+)
+COMPANION_WEIGHT = 0.5  # TODO(tune): 고른 동행에 맞다는 근거(태그)가 있는 장소
 
 
 @dataclass(frozen=True)
@@ -37,8 +43,9 @@ class Ranked:
 
 
 def matched_styles(agg: PlaceAggregate, category: Category | None) -> set[Style]:
-    """이 장소가 해당하는 스타일. 분류(식당·카페·관광지)와 가격 긍정(가성비)으로 정한다."""
+    """이 장소가 해당하는 스타일. 분류(식당·카페·관광지), 가격 긍정(가성비), 장소 태그로 정한다."""
     found: set[Style] = {s for s, c in STYLE_CATEGORIES.items() if c == category}
+    found |= {s for s in TAG_STYLES if s in agg.tags}
     if agg.ratings["price"].positive > 0:
         found.add("가성비")
     return found
@@ -56,6 +63,7 @@ def score(
     reference_channel_ids: Collection[str] = (),
     style_weights: Mapping[Style, float] | None = None,
     theme_boost: float = 0.0,
+    companion: Companion | None = None,
 ) -> float:
     s = float(agg.channels_visited)
     s += POSITIVE_WEIGHT * agg.overall.positive
@@ -65,6 +73,8 @@ def score(
     if style_weights:
         s += TASTE_WEIGHT * sum(style_weights.get(x, 0.0) for x in matched_styles(agg, category))
     s += THEME_WEIGHT * theme_boost
+    if companion and companion in agg.tags:
+        s += COMPANION_WEIGHT
     return s
 
 
@@ -76,6 +86,7 @@ def rank_places(
     reference_channel_ids: Collection[str] = (),
     style_weights: Mapping[Style, float] | None = None,
     theme_boosts: Mapping[str, float] | None = None,
+    companion: Companion | None = None,
 ) -> list[Ranked]:
     """방문 채널이 없는(언급만 된) 장소는 순위에서 뺀다. 동점은 방문 채널 수, placeId 순."""
     scored = [
@@ -87,6 +98,7 @@ def rank_places(
                 reference_channel_ids=reference_channel_ids,
                 style_weights=style_weights,
                 theme_boost=(theme_boosts or {}).get(a.place_id, 0.0),
+                companion=companion,
             ),
             a,
         )

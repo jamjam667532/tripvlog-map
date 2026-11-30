@@ -157,3 +157,23 @@ def test_fail_does_not_touch_analysis_owned_by_other_job(
     va = repos.video_analysis.get(V1, VERSION)
     assert va is not None and va.status == "ANALYZING" and va.lock_owner == str(owner.job_id)
     assert repos.jobs.require(str(waiter.job_id)).video_refs[0].error == "Unknown"
+
+
+def test_new_analysis_version_reuses_observation_of_observation_version(
+    repos: Repos, settings: Settings
+) -> None:
+    """해석만 바뀐 분석 버전: 관찰 버전의 Gemini 결과가 있으면 다시 부르지 않는다."""
+    s = replace(settings, observation_version="obs-v1")
+    job = _job_with_video(repos)
+    claim_fn.run(_task(job).model_dump(mode="json"), claim_fn.Deps(s, repos, lambda: NOW))
+    gemini = FakeGemini({V1: osaka_observation()})
+
+    first = observe_fn.run(_task(job), observe_fn.Deps(s, repos, gemini, lambda: NOW))
+    assert first.observation_s3_key == f"analysis/{V1}/obs-v1/observation.json"
+    assert gemini.calls == {V1: 1}
+
+    again = observe_fn.run(_task(job), observe_fn.Deps(s, repos, gemini, lambda: NOW))
+    assert again.observation_s3_key == first.observation_s3_key
+    assert gemini.calls == {V1: 1}  # 재사용
+    va = repos.video_analysis.get(V1, VERSION)
+    assert va is not None and va.usage.gemini_tokens == 1000  # 재사용분은 0으로 더해진다

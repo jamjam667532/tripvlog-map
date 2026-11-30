@@ -61,3 +61,27 @@ def test_ranking_takes_no_popularity_metrics() -> None:
         p for fn in (ranking.score, ranking.rank_places) for p in inspect.signature(fn).parameters
     ]
     assert not [p for p in params if any(b in p.lower() for b in banned)]
+
+
+def _tagged(place_id: str, channel_id: str, video_id: str, tags: list[str]) -> PlaceEvidenceItem:
+    return evidence(place_id, channel_id, video_id).model_copy(update={"tags": tags})
+
+
+def test_tag_styles_match_places_with_that_tag() -> None:
+    evs = [_tagged("MALL", "ch1", "v1", ["쇼핑"]), _tagged("VIEW", "ch2", "v2", ["야경"])]
+    cats: dict[str, Category] = {"MALL": "OTHER", "VIEW": "ATTRACTION"}
+    assert rank_places(_aggs(evs), categories=cats, styles=["쇼핑"])[0].place_id == "MALL"
+    assert rank_places(_aggs(evs), categories=cats, styles=["야경"])[0].place_id == "VIEW"
+
+
+def test_companion_tag_adds_weight_only_for_chosen_companion() -> None:
+    evs = [_tagged("A", "ch1", "v1", []), _tagged("KIDS", "ch2", "v2", ["가족"])]
+    assert rank_places(_aggs(evs), categories={}, companion="가족")[0].place_id == "KIDS"
+    assert (
+        rank_places(_aggs(evs), categories={}, companion="커플")[0].place_id == "A"
+    )  # 동점 → id 순
+
+
+def test_place_tags_are_the_union_over_its_evidence() -> None:
+    evs = [_tagged("P", "ch1", "v1", ["시장·길거리"]), _tagged("P", "ch2", "v2", ["친구"])]
+    assert _aggs(evs)[0].tags == {"시장·길거리", "친구"}

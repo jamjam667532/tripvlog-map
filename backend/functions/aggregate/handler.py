@@ -172,6 +172,7 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
         reference_channel_ids=profile.travel_channel_ids if profile else (),
         style_weights=profile.style_weights if profile else None,
         theme_boosts=boosts,
+        companion=job.request.companion,
     )
     coords = repos.coords.get_many([r.place_id for r in ranked], now=int(now.timestamp()))
     # TODO(decision 0004-4): 좌표가 만료된 장소는 지도 결과에서 빼고 순위를 다시 매긴다
@@ -210,6 +211,7 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
                     for e in agg.evidence
                 ],
                 themes=themes.get(r.place_id, []),
+                tags=sorted(agg.tags),
             )
         )
 
