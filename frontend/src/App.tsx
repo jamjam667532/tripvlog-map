@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { api as defaultApi, ApiError, type Api, type JobAccess } from "./api";
+import HowItWorks from "./components/HowItWorks";
 import JobForm from "./components/JobForm";
 import ResultView, { type RerankControls } from "./components/ResultView";
 import TastePanel from "./components/TastePanel";
@@ -236,12 +237,12 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
           </div>
         </main>
       ) : onHome ? (
-        <main className="flex flex-1 flex-col overflow-y-auto px-4 py-10">
-          <div className="m-auto flex w-full flex-col items-center gap-7">
-            <div className="flex max-w-xl flex-col gap-2 text-center">
-              <p className="text-3xl font-black tracking-tight text-ink sm:text-4xl">어디로 여행 가세요?</p>
-              <p className="text-stone-700">
-                한국어 여행 브이로그를 골라, 여러 채널이 실제로 들른 장소를 근거 영상과 함께 지도에 모아 드려요.
+        <main className="flex flex-1 flex-col overflow-y-auto px-4 py-10 sm:py-16">
+          <div className="mx-auto flex w-full flex-col items-center gap-8">
+            <div className="flex max-w-2xl flex-col gap-3 text-center">
+              <p className="text-4xl font-black tracking-tight text-ink sm:text-5xl">어디로 여행 가세요?</p>
+              <p className="text-lg text-stone-700">
+                브이로그 5편을 대신 봐 드려요. 여러 채널이 실제로 들른 곳만, 영상 몇 분에 나왔는지와 함께 지도에.
               </p>
             </div>
             {authClient && !user && signIn.isPending && (
@@ -271,6 +272,9 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
                 ) : undefined
               }
             />
+            <div className="mt-4 w-full max-w-4xl border-t border-stone-200 pt-8">
+              <HowItWorks />
+            </div>
             {authClient && !user && (
               <p className="max-w-xl text-center text-sm text-stone-700">
                 지금은 체험 모드예요. Google로 시작하면 구독·좋아요에서 관심사(예: 건축, 역사)를 찾아 그에 맞는 여행

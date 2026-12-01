@@ -59,6 +59,9 @@ export function PreferenceFields({
   );
 }
 
+// 눌러서 검색창을 채우는 예시 도시(분석 결과가 있다는 뜻은 아니다)
+const SUGGESTIONS = ["오사카", "도쿄", "교토", "타이베이", "방콕"];
+
 export default function JobForm({ onSubmit, submitting, error, tasteSummary }: Props) {
   const [destination, setDestination] = useState("");
   const [styles, setStyles] = useState<Style[]>([]);
@@ -114,7 +117,19 @@ export default function JobForm({ onSubmit, submitting, error, tasteSummary }: P
             <path d="M6 9l6 6 6-6" />
           </svg>
         </button>
-        <span className="text-xs text-stone-600">해외 도시 한 곳 · 서로 다른 채널 영상 최대 5편</span>
+        <span className="flex flex-wrap items-center gap-1.5 text-sm text-stone-600">
+          예:
+          {SUGGESTIONS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setDestination(c)}
+              className="min-h-9 rounded-full px-2 text-stone-800 underline decoration-stone-300 underline-offset-4 hover:decoration-accent"
+            >
+              {c}
+            </button>
+          ))}
+        </span>
       </div>
 
       {open && (
