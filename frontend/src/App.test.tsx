@@ -21,7 +21,7 @@ function renderApp(secondMs: number, auth: ReturnType<typeof createMockAuth> | n
 }
 
 const search = (city: string) => {
-  fireEvent.change(screen.getByLabelText("어디로 가시나요?"), { target: { value: city } });
+  fireEvent.change(screen.getByLabelText("여행할 도시"), { target: { value: city } });
   fireEvent.click(screen.getByRole("button", { name: "찾기" }));
 };
 
@@ -36,7 +36,7 @@ describe("App", () => {
     renderApp(1);
     const submit = screen.getByRole("button", { name: "찾기" });
     expect(submit).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("어디로 가시나요?"), { target: { value: "오사카" } });
+    fireEvent.change(screen.getByLabelText("여행할 도시"), { target: { value: "오사카" } });
     expect(submit).toBeEnabled();
   });
 
@@ -56,7 +56,8 @@ describe("App", () => {
     renderApp(0);
     search("오사카");
 
-    expect(await screen.findByText("분석 성공 5개 채널 중 4개 방문")).toBeInTheDocument();
+    await screen.findByRole("complementary", { name: "결과 목록" }); // 첫 화면 예시에도 같은 문구가 있다
+    expect(screen.getByText("분석 성공 5개 채널 중 4개 방문")).toBeInTheDocument();
     // 접힌 카드에는 평가·시간대가 없다
     expect(screen.queryByText("오픈 직후 추천 · 채널 1곳")).toBeNull();
 
@@ -123,7 +124,7 @@ describe("App", () => {
     await screen.findByText("이렇게 분석했어요");
     fireEvent.click(screen.getByRole("button", { name: "검색" }));
     search("오사카");
-    await screen.findByText("분석 성공 5개 채널 중 4개 방문");
+    await screen.findByRole("complementary", { name: "결과 목록" });
     expect(cardNames()[0]).toHaveTextContent("글리코 사인");
 
     fireEvent.click(screen.getByText("조건 바꿔 순위 다시 보기"));
@@ -135,7 +136,7 @@ describe("App", () => {
   it("게스트 결과에는 순위 다시 보기가 없다", async () => {
     renderApp(0);
     search("오사카");
-    await screen.findByText("분석 성공 5개 채널 중 4개 방문");
+    await screen.findByRole("complementary", { name: "결과 목록" });
     expect(screen.queryByText("조건 바꿔 순위 다시 보기")).toBeNull();
   });
 });

@@ -92,10 +92,10 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
             src={photo?.src ?? (videos[0] ? thumbnailUrl(videos[0].videoId) : undefined)}
             alt=""
             loading="lazy"
-            className="h-16 w-16 rounded-xl bg-stone-200 object-cover"
+            className="h-[72px] w-[72px] rounded-md bg-stone-200 object-cover"
           />
           <span
-            className={`absolute -top-1.5 -left-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold text-white ${
+            className={`absolute top-1 left-1 flex h-5 min-w-5 items-center justify-center rounded px-1 text-[11px] font-bold text-white ${
               selected ? "bg-accent" : "bg-ink"
             }`}
           >
@@ -104,7 +104,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-baseline justify-between gap-2">
-            <span className="text-[17px] leading-snug font-bold text-ink">{place.name}</span>
+            <span className="text-[17px] leading-snug font-semibold text-ink">{place.name}</span>
             <span className="shrink-0 text-xs text-stone-600">{meta.join(" · ")}</span>
           </span>
           {photo?.author && <span className="-mt-1.5 text-[11px] text-stone-500">사진 {photo.author.name} · Google</span>}
@@ -117,11 +117,16 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
                   src={thumbnailUrl(v.videoId)}
                   alt=""
                   loading="lazy"
-                  className={`h-[27px] w-12 rounded-md bg-stone-200 object-cover ring-2 ring-white ${i ? "-ml-3" : ""}`}
+                  className={`h-[23px] w-10 rounded-sm bg-stone-200 object-cover ring-2 ring-white ${i ? "-ml-2" : ""}`}
                 />
               ))}
             </span>
-            <span className="text-sm leading-tight font-semibold whitespace-nowrap text-accent-strong">
+            {/* 여러 채널이 간 곳이 이 서비스의 핵심 근거라 그때만 강조한다. 1개 채널은 표본 수만 담담하게 */}
+            <span
+              className={`text-sm leading-tight whitespace-nowrap ${
+                place.channels.visited >= 2 ? "font-bold text-accent-strong" : "text-stone-600"
+              }`}
+            >
               {formatChannelSample(place.channels.visited, place.channels.denominator, live)}
             </span>
           </span>
@@ -148,7 +153,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
         <div id={detailsId} className="flex flex-col gap-5 pr-4 pb-5 pl-[92px] text-sm">
           {photo && (
             <figure className="flex flex-col gap-1">
-              <img src={photo.src} alt={`${place.name} 사진`} loading="lazy" className="aspect-[16/9] w-full rounded-xl bg-stone-200 object-cover" />
+              <img src={photo.src} alt={`${place.name} 사진`} loading="lazy" className="aspect-[16/9] w-full rounded-md bg-stone-200 object-cover" />
               {photo.author && (
                 <figcaption className="text-[11px] text-stone-500">
                   사진{" "}
@@ -172,7 +177,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
                   target="_blank"
                   rel="noreferrer"
                   aria-label={`${sourceLabel(v.videoId)} 영상 열기`}
-                  className="group relative h-[72px] w-32 shrink-0 overflow-hidden rounded-lg bg-stone-200"
+                  className="group relative h-[72px] w-32 shrink-0 overflow-hidden rounded-md bg-stone-200"
                 >
                   <img src={thumbnailUrl(v.videoId)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
                   <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/10 group-hover:bg-black/25">

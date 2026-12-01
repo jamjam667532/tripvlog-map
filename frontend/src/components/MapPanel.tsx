@@ -77,7 +77,7 @@ export default function MapPanel({ places, selectedId, freshIds, fitKey, onSelec
             >
               {/* Pin 컴포넌트는 만든 뒤 색·크기 변경이 반영되지 않아 직접 그린다 */}
               <span
-                className={`flex items-center justify-center rounded-full border-2 border-white font-bold text-white shadow-md transition-all duration-300 ${
+                className={`flex items-center justify-center rounded-md border-2 border-white font-bold text-white shadow-md transition-all duration-300 ${
                   on
                     ? "h-10 w-10 bg-accent text-base"
                     : fresh

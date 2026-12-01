@@ -55,7 +55,7 @@ function RerankBox({ rerank }: { rerank: RerankControls }) {
             type="button"
             disabled={rerank.pending}
             onClick={() => rerank.run({ styles, companion })}
-            className="min-h-10 rounded-full bg-ink px-4 text-sm font-bold text-white disabled:opacity-60"
+            className="min-h-10 rounded-md bg-ink px-4 text-sm font-bold text-white disabled:opacity-60"
           >
             {rerank.pending ? "다시 계산 중…" : "이 조건으로 순위 보기"}
           </button>
@@ -158,7 +158,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
         <button
           type="button"
           onClick={() => setCollapsed(false)}
-          className="absolute top-4 left-4 hidden min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-ink shadow-lg lg:flex"
+          className="absolute top-4 left-4 hidden min-h-11 items-center gap-2 rounded-md border border-line bg-white px-4 text-sm font-bold text-ink shadow-lg lg:flex"
         >
           목록 열기 · 장소 {places.length}곳
         </button>
@@ -166,9 +166,9 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
 
       <aside
         aria-label={hasPlaces ? "결과 목록" : "분석 진행"}
-        className={`absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_-8px_24px_rgba(20,33,61,0.16)] transition-[height] ${
+        className={`absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-xl border-t border-line bg-white shadow-[0_-4px_12px_rgba(20,33,61,0.08)] transition-[height] ${
           sheetFull ? "h-[88%]" : "h-[46%]"
-        } lg:inset-x-auto lg:top-4 lg:bottom-4 lg:left-4 lg:h-auto lg:w-[420px] lg:rounded-2xl lg:shadow-[0_12px_32px_rgba(20,33,61,0.18)] ${
+        } lg:inset-x-auto lg:top-4 lg:bottom-4 lg:left-4 lg:h-auto lg:w-[420px] lg:rounded-lg lg:border lg:border-line lg:shadow-[0_2px_8px_rgba(20,33,61,0.08)] ${
           collapsed ? "lg:hidden" : ""
         }`}
       >
@@ -183,7 +183,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
 
         <div className="flex shrink-0 flex-col gap-3 border-b border-stone-100 px-5 pt-1 pb-3 lg:pt-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-baseline gap-2 text-xl font-black text-ink">
+            <h2 className="flex items-baseline gap-2 text-2xl font-bold tracking-tight text-ink">
               {result?.destination ?? "영상을 분석하고 있어요"}
               {result && (
                 <span className={`text-sm font-bold ${live ? "text-amber-800" : "text-emerald-800"}`}>{live ? "분석 중" : "완료"}</span>
@@ -259,7 +259,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
                       id="area"
                       value={area}
                       onChange={(e) => setArea(e.target.value)}
-                      className="min-h-10 rounded-full border border-stone-300 bg-white px-3 text-sm"
+                      className="min-h-9 rounded-md border border-stone-300 bg-white px-2.5 text-sm"
                     >
                       <option value="">전체</option>
                       {areas.map((a) => (

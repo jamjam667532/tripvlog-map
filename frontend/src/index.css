@@ -2,7 +2,7 @@
 
 /* 디자인 토큰. 생김새를 바꿀 때는 여기부터 고친다(컴포넌트에 색 hex를 직접 쓰지 않는다). */
 @theme {
-  --font-sans: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-sans: "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
 
   --color-ink: #14213d; /* 제목·선택·기본 핀 */
   --color-ink-soft: #1d2f56;
@@ -14,7 +14,8 @@
   --color-fresh: #2d5ba8; /* 새로 확인된 장소·링크 */
   --color-theme: #5b21b6; /* 관심사로 찾은 장소 */
   --color-theme-soft: #ede9fe;
-  --color-map: #e9ede6; /* 지도 없을 때 바탕 */
+  --color-map: #eef0ec; /* 지도 없을 때 바탕 */
+  --color-line: #e7e5e4; /* 구분선 */
 }
 
 @layer base {

@@ -78,11 +78,11 @@ export default function JobForm({ onSubmit, submitting, error, tasteSummary }: P
         if (trimmed) onSubmit({ destination: trimmed, styles, companion });
       }}
     >
-      <label htmlFor="destination" className="sr-only">
-        어디로 가시나요?
+      <label htmlFor="destination" className="text-sm font-semibold text-stone-700">
+        여행할 도시
       </label>
-      <div className="flex items-center gap-2 rounded-full border-2 border-ink bg-white py-2 pr-2 pl-5 shadow-[0_8px_24px_rgba(20,33,61,0.10)] focus-within:ring-4 focus-within:ring-accent/25">
-        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="shrink-0 text-stone-500">
+      <div className="flex h-14 items-stretch overflow-hidden rounded-lg border-[1.5px] border-ink bg-white focus-within:ring-4 focus-within:ring-accent/25">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="mx-4 shrink-0 self-center text-stone-500">
           <circle cx="11" cy="11" r="7" />
           <path d="M20 20l-3.5-3.5" />
         </svg>
@@ -91,19 +91,19 @@ export default function JobForm({ onSubmit, submitting, error, tasteSummary }: P
           value={destination}
           maxLength={50}
           onChange={(e) => setDestination(e.target.value)}
-          placeholder="도시 이름 (예: 오사카)"
-          className="h-12 min-w-0 flex-1 bg-transparent text-xl outline-none placeholder:text-stone-400"
+          placeholder="예: 오사카"
+          className="min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-stone-400"
         />
         <button
           type="submit"
           disabled={!trimmed || submitting}
-          className="min-h-13 rounded-full bg-accent px-7 text-lg font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+          className="bg-accent px-7 text-base font-bold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? "접수 중…" : "찾기"}
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <button
           type="button"
           aria-expanded={open}
@@ -124,7 +124,7 @@ export default function JobForm({ onSubmit, submitting, error, tasteSummary }: P
               key={c}
               type="button"
               onClick={() => setDestination(c)}
-              className="min-h-9 rounded-full px-2 text-stone-800 underline decoration-stone-300 underline-offset-4 hover:decoration-accent"
+              className="min-h-9 px-1.5 text-fresh underline decoration-fresh/30 underline-offset-4 hover:decoration-fresh"
             >
               {c}
             </button>
@@ -133,7 +133,7 @@ export default function JobForm({ onSubmit, submitting, error, tasteSummary }: P
       </div>
 
       {open && (
-        <section id="conditions" className="flex flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-5">
+        <section id="conditions" className="flex flex-col gap-5 rounded-lg border border-line bg-white p-5">
           <PreferenceFields styles={styles} companion={companion} onStyles={setStyles} onCompanion={setCompanion} />
           {tasteSummary && <div className="border-t border-stone-100 pt-4 text-sm text-stone-600">{tasteSummary}</div>}
         </section>
