@@ -28,6 +28,15 @@ describe("liveResult", () => {
     expect(s.newRatings).toBe(0);
   });
 
+  it("처음 받은 장소들은 새로 나온 것으로 강조하지 않는다", () => {
+    let s = initLive([], "PARTIAL_LIVE");
+    s = advanceLive(s, [place("a", 1), place("b", 2)], "PARTIAL_LIVE");
+    expect(s.order).toEqual(["a", "b"]);
+    expect(s.fresh).toEqual([]);
+    s = advanceLive(s, [place("a", 1), place("b", 2), place("c", 3)], "PARTIAL_LIVE");
+    expect(s.fresh).toEqual(["c"]);
+  });
+
   it("revision이 오른 장소를 강조하고, 평가가 실제로 붙은 것만 새 평가로 센다", () => {
     const rated = (p: ResultPlace): ResultPlace => ({ ...p, ratings: { taste: { positive: 1, negative: 0, mixed: 0 } } });
     let s = initLive([place("a", 1, 0), place("b", 2, 0)], "PARTIAL_LIVE");
