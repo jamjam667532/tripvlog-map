@@ -129,3 +129,19 @@ def test_unknown_destination_matches_its_own_name() -> None:
         max_spares=3,
     )
     assert ids(picked.chosen) == ["a"]
+
+
+def test_reaction_and_gukppong_videos_are_excluded() -> None:
+    """반응·국뽕 영상은 목적지 이름이 있어도 뺀다(교토 검색에 경주, 2026-12-01)."""
+    from shared.rules.selection import eligible
+
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    bad = [
+        "역사 여행온 일본 여자들 교토가 최고라던 일본 여자들 경주에서 충격",
+        "교토 사는 일본녀가 한국에 온 날",
+        "외국인 반응 | 교토 vs 서울",
+    ]
+    for title in bad:
+        assert not eligible(meta("v", "c", title=title), now, "교토"), title
+    good = meta("g", "c", title="교토 2박3일 브이로그 | 기온 맛집")
+    assert eligible(good, now, "교토")

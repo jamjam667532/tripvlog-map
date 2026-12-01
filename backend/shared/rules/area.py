@@ -25,11 +25,17 @@ def _cell(lat: float, lng: float, cell_km: float) -> tuple[int, int]:
 _NOT_AREA = frozenset({"본관", "별관", "신관", "본점", "분점", "지점", "본사"})
 
 
-def area_hint(name: str) -> str | None:
-    """영상 표기 "가게 · 동네"에서 동네 이름. "도톤보리점"·"난바 분점" → "도톤보리"·"난바"."""
+def area_hint(name: str, destination: str = "") -> str | None:
+    """영상 표기 "가게 · 동네"에서 동네 이름. "도톤보리점"·"난바 분점" → "도톤보리"·"난바".
+
+    목적지 이름은 지역 이름이 아니다: "교토" → 없음, "교토 가라스마"·"교토가라스마" → "가라스마".
+    """
     if " · " not in name:
         return None
     hint = name.rsplit(" · ", 1)[1].strip()
+    dest = destination.strip()
+    if dest and hint.startswith(dest):
+        hint = hint[len(dest) :].strip()
     words = hint.split()
     if words and words[-1] in _NOT_AREA:
         words = words[:-1]
@@ -46,6 +52,7 @@ def area_groups(
     *,
     cell_km: float = CELL_KM,
     names: Mapping[str, Sequence[str]] | None = None,
+    destination: str = "",
 ) -> dict[str, str]:
     """(placeId, lat, lng)를 순위 순으로 받아 placeId → 지역 이름.
 
@@ -64,7 +71,7 @@ def area_groups(
         first: dict[str, int] = {}
         for i, pid in enumerate(members):
             for n in (names or {}).get(pid, ()):
-                h = area_hint(n)
+                h = area_hint(n, destination)
                 if h:
                     hints[h] += 1
                     first.setdefault(h, i)

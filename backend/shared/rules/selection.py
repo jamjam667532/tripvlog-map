@@ -61,11 +61,38 @@ def mentions_destination(meta: VideoMeta, destination: str) -> bool:
     return text_mentions_destination(f"{meta.title}\n{meta.description}", destination)
 
 
+# 여행 브이로그가 아닌 "반응·국뽕" 영상(외국인이 한국에 와서 반응하는 류). 제목에 목적지가 있어도
+# 실제로는 한국 장소를 다뤄 결과를 망친다(교토 검색에 경주, 2026-12-01). 사람 결정으로 제외한다.
+# 제목·태그만 본다(설명란 해시태그는 오탐이 많다). 띄어쓰기는 무시한다.
+EXCLUDED_KEYWORDS = (
+    "국뽕",
+    "일본여자",
+    "일본녀",
+    "일본인여자",
+    "외국인반응",
+    "일본인반응",
+    "해외반응",
+    "현지인반응",
+    "한국에온",
+    "한국여행온",
+    "한국을처음",
+    "처음온한국",
+    "한국에반한",
+    "한국이최고",
+)
+
+
+def excluded_video(meta: VideoMeta) -> bool:
+    text = _norm(" ".join([meta.title, *meta.tags])).replace(" ", "")
+    return any(k in text for k in EXCLUDED_KEYWORDS)
+
+
 def eligible(meta: VideoMeta, now: datetime, destination: str | None = None) -> bool:
     return (
         meta.privacy_status == "public"
         and MIN_DURATION_SEC <= meta.duration_sec <= MAX_DURATION_SEC
         and meta.published_at >= now - MAX_AGE
+        and not excluded_video(meta)
         and (destination is None or mentions_destination(meta, destination))
     )
 

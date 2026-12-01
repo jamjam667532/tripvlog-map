@@ -194,6 +194,7 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
         [(r.place_id, coords[r.place_id].lat, coords[r.place_id].lng) for r in pinned],
         # 지역 이름은 영상 표기의 동네 이름에서(Google 이름 아님)
         names={pid: [n for _, n in named] for pid, named in names_by_place.items()},
+        destination=job.request.destination,
     )
     by_id = {a.place_id: a for a in aggregates}
 

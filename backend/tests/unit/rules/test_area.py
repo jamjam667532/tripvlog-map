@@ -85,3 +85,11 @@ def test_same_neighborhood_in_two_cells_gets_a_number() -> None:
     pts = [("a", 34.66, 135.50), ("b", 34.80, 135.70)]
     names = {"a": ["x · 우메다"], "b": ["y · 우메다"]}
     assert area_groups(pts, names=names) == {"a": "우메다", "b": "우메다 2"}
+
+
+def test_destination_name_is_not_an_area_name() -> None:
+    from shared.rules.area import area_hint
+
+    assert area_hint("가게 · 교토", "교토") is None
+    assert area_hint("가게 · 교토가라스마", "교토") == "가라스마"
+    assert area_hint("가게 · 교토 기온", "교토") == "기온"
