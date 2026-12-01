@@ -6,10 +6,40 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from shared.schemas.base import CamelModel
 
-Style = Literal["맛집", "카페·포토스팟", "관광·역사", "쇼핑", "가성비"]
+# 앞 5개는 분류·가격으로, 뒤 6개는 장소 태그(PlaceTag)로 판단한다(rules/ranking.matched_styles)
+Style = Literal[
+    "맛집",
+    "카페·포토스팟",
+    "관광·역사",
+    "쇼핑",
+    "가성비",
+    "시장·길거리",
+    "디저트",
+    "술집·바",
+    "자연·공원",
+    "체험",
+    "야경",
+]
 Companion = Literal["혼자", "커플", "친구", "가족"]
+# Bedrock이 영상 근거로 붙이는 장소 태그. 동행 4개는 "이 동행에게 맞다"는 근거가 있을 때만
+PlaceTag = Literal[
+    "시장·길거리",
+    "쇼핑",
+    "디저트",
+    "술집·바",
+    "자연·공원",
+    "체험",
+    "야경",
+    "혼자",
+    "커플",
+    "친구",
+    "가족",
+]
+PLACE_TAGS: frozenset[str] = frozenset(get_args(PlaceTag))
 Category = Literal["RESTAURANT", "CAFE", "ATTRACTION", "OTHER"]
 VisitStatus = Literal["VISITED", "MENTIONED", "UNCLEAR"]
+# 채널이 여행 채널인가 (결정 0010). 근거가 없으면 UNKNOWN
+TravelLabel = Literal["YES", "NO", "UNKNOWN"]
 MatchStatus = Literal["CONFIRMED", "UNCONFIRMED"]
 ClueType = Literal["SPEECH", "SCREEN_TEXT", "SCENE"]
 RatingValue = Literal["POSITIVE", "NEGATIVE", "MIXED", "NONE", "UNDETERMINED"]

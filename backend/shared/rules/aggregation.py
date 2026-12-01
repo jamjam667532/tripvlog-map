@@ -1,4 +1,4 @@
-"""채널 단위 집계 (spec §5.5). 한 채널은 한 장소에 한 표만 가진다."""
+"""[4] 채널 단위 집계 (spec §5.5). 한 채널은 한 장소에 한 표만 가진다."""
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -24,6 +24,7 @@ class PlaceAggregate:
     time_evidence: list[TimeEvidenceSummary]
     visited_channel_ids: frozenset[str]
     evidence: list[PlaceEvidenceItem] = field(default_factory=list)
+    tags: frozenset[str] = frozenset()  # 이 장소 근거 중 하나라도 붙은 장소 태그
 
 
 def successful_channels(video_refs: Iterable[VideoRef]) -> frozenset[str]:
@@ -108,6 +109,7 @@ def aggregate_places(
                 time_evidence=summarize_time_evidence(items),
                 visited_channel_ids=visited_channels,
                 evidence=sorted(items, key=lambda e: (e.channel_id, e.video_time_range.start_sec)),
+                tags=frozenset(t for e in items for t in e.tags),
             )
         )
     return results

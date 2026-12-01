@@ -6,8 +6,10 @@ from pydantic import Field, field_validator
 
 from shared.schemas.base import AIModel
 from shared.schemas.common import (
+    PLACE_TAGS,
     Category,
     NonEmptyStr,
+    PlaceTag,
     Ratings,
     TimeEvidence,
     VideoId,
@@ -29,6 +31,15 @@ class PlaceCandidate(AIModel):
     clue_refs: list[int]  # ObservationResult.clues 인덱스
     ratings: Ratings = Field(default_factory=Ratings)
     time_evidence: list[TimeEvidence] = Field(default_factory=list)
+    tags: list[PlaceTag] = Field(default_factory=list)  # 근거 있는 것만. 없으면 빈 목록
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _known_tags(cls, value: Any) -> Any:
+        # 목록 밖 태그 하나 때문에 후보 전체를 버리지 않는다: 모르는 값만 뺀다
+        if isinstance(value, list):
+            return list(dict.fromkeys(t for t in value if t in PLACE_TAGS))
+        return value
 
     @field_validator("search_queries", mode="after")
     @classmethod

@@ -272,3 +272,19 @@ def test_scene_evidence_with_other_situation_rejected_when_stored() -> None:
 def test_video_ref_starts_pending() -> None:
     ref = VideoRef.model_validate({"videoId": "abc", "channelId": "ch1", "analysisVersion": "v1"})
     assert ref.state == "PENDING"
+
+
+def test_unknown_place_tags_are_dropped_not_the_candidate() -> None:
+    from shared.schemas.interpretation import PlaceCandidate
+
+    cand = PlaceCandidate.model_validate(
+        {
+            "candidate_id": "c1",
+            "names": ["나카스 포장마차"],
+            "category": "RESTAURANT",
+            "visit_status": "VISITED",
+            "clue_refs": [0],
+            "tags": ["시장·길거리", "온천", "시장·길거리", "커플"],
+        }
+    )
+    assert cand.tags == ["시장·길거리", "커플"]

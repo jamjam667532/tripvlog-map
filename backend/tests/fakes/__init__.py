@@ -3,6 +3,28 @@
 각 가짜는 shared.clients의 Protocol을 만족하고, 호출 기록을 남겨 "몇 번 불렸는지"를 검사할 수 있다.
 """
 
-from tests.fakes.clients import FakeBedrock, FakeGemini, FakePlaces, FakeYouTube
+from tests.fakes.clients import (
+    FakeBedrock,
+    FakeEmbedder,
+    FakeGemini,
+    FakeInterestExtractor,
+    FakeOAuth,
+    FakePlaces,
+    FakeStarter,
+    FakeTasteLabeler,
+    FakeYouTube,
+    FakeYouTubeUser,
+)
 
-__all__ = ["FakeBedrock", "FakeGemini", "FakePlaces", "FakeYouTube"]
+__all__ = [
+    "FakeBedrock",
+    "FakeEmbedder",
+    "FakeGemini",
+    "FakeInterestExtractor",
+    "FakeOAuth",
+    "FakePlaces",
+    "FakeStarter",
+    "FakeTasteLabeler",
+    "FakeYouTube",
+    "FakeYouTubeUser",
+]

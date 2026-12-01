@@ -53,10 +53,12 @@ class Progress(CamelModel):
 
 
 class VideoProgress(CamelModel):
-    """진행 화면의 영상별 상태. YouTube 제목·썸네일은 넣지 않는다."""
+    """진행 화면의 영상별 상태. 제목·채널명은 YoutubeCache 그대로(결정 0008 2-3), 없으면 빠진다."""
 
     video_id: VideoId
     state: VideoState
+    title: str | None = None
+    channel_title: str | None = None
 
 
 class GetJobResponse(CamelModel):
@@ -65,6 +67,8 @@ class GetJobResponse(CamelModel):
     progress: Progress
     videos: list[VideoProgress] = Field(default_factory=list)
     result: JobResult | None = None
+    # PARTIAL_LIVE: 진행 중 중간 결과(끝난 영상만), FINAL: 최종 결과. 결과가 없으면 None
+    result_stage: Literal["PARTIAL_LIVE", "FINAL"] | None = None
 
 
 class RerankRequest(Preferences):

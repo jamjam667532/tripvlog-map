@@ -15,9 +15,11 @@ from shared.schemas.common import (
     EpochSeconds,
     MatchStatus,
     NonEmptyStr,
+    PlaceTag,
     Ratings,
     Style,
     TimeEvidence,
+    TravelLabel,
     VideoId,
     VideoTimeRange,
     VisitStatus,
@@ -42,6 +44,9 @@ class VideoRef(CamelModel):
     state: VideoState = "PENDING"
     error: str | None = None
     replaces: VideoId | None = None  # 결정 0002-5: 실패 영상 대신 분석한 대체 영상이면 원래 videoId
+    # 결정 0011: 로그인 작업에서 이 영상을 고른 관심사 이름(구독 채널 영상이면 "구독 채널")과 점수
+    theme: str | None = None
+    theme_score: Annotated[float, Field(ge=-1, le=2)] | None = None
 
 
 class SpareVideo(CamelModel):
@@ -73,6 +78,7 @@ class JobItem(CamelModel):
     progress: Progress = Field(default_factory=Progress)
     execution_arn: str | None = None
     result_s3_key: str | None = None
+    live_result_s3_key: str | None = None  # 진행 중 중간 결과 (aggregate action=snapshot)
     metrics: JobMetrics = Field(default_factory=JobMetrics)
     created_at: AwareDatetime
     updated_at: AwareDatetime
@@ -154,6 +160,9 @@ class PlaceEvidenceItem(CamelModel):
     video_time_range: VideoTimeRange
     clue_types: list[Literal["SPEECH", "SCREEN_TEXT", "SCENE"]] = Field(default_factory=list)
     ratings: Ratings = Field(default_factory=Ratings)
+    tags: list[PlaceTag] = Field(
+        default_factory=list
+    )  # Bedrock 장소 태그(v5부터, 예전 근거는 빈 목록)
     evidence_text: Annotated[str, Field(max_length=200)]
     visit_time_evidence: list[TimeEvidence] = Field(default_factory=list)
 
@@ -209,6 +218,30 @@ class YoutubeSearchCacheItem(CamelModel):
     expires_at: EpochSeconds
 
 
+class VideoEmbeddingCacheItem(CamelModel):
+    """pk = VIDEO#{videoId}, sk = EMBED#{model}. 영상 제목·설명의 임베딩 캐시(결정 0011, 25일)."""
+
+    pk: Annotated[str, Field(pattern=r"^VIDEO#[A-Za-z0-9_-]{1,64}$")]
+    sk: Annotated[str, Field(pattern=r"^EMBED#[A-Za-z0-9._:-]{1,80}$")]
+    embedding: Annotated[list[float], Field(min_length=1)]
+    expires_at: EpochSeconds
+
+
+class ChannelTasteCacheItem(CamelModel):
+    """pk = CHANNEL#{channelId}, sk = TASTE. 공개 채널의 취향 라벨 캐시(결정 0010).
+
+    누가 구독했는지는 담지 않는다(사용자별 정보는 Users에만). 채널 이름·설명도 저장하지 않는다.
+    같은 채널을 구독한 사람이 많아도 Bedrock은 채널당 한 번만 부른다.
+    """
+
+    pk: Annotated[str, Field(pattern=r"^CHANNEL#[A-Za-z0-9_-]{1,64}$")]
+    sk: Literal["TASTE"] = "TASTE"
+    travel: TravelLabel
+    styles: Annotated[list[Style], Field(max_length=2)] = Field(default_factory=list)
+    label_version: NonEmptyStr
+    expires_at: EpochSeconds
+
+
 class YoutubeVideoCacheItem(CamelModel):
     """pk = VIDEO#{videoId}, sk = META. 저장 필드는 결정 0002-3.
 
@@ -219,10 +252,21 @@ class YoutubeVideoCacheItem(CamelModel):
     sk: Literal["META"] = "META"
     channel_id: ChannelId
     title: str
+    channel_title: str = ""  # 결정 0008 2-3: 진행 화면 영상 카드(25일 캐시, 예전 항목은 빈 값)
     description: str = ""
     duration_sec: NonNegative
     privacy_status: Literal["public", "unlisted", "private"]
     published_at: AwareDatetime
+    tags: list[str] = Field(default_factory=list)  # 결정 0011: 영상 임베딩용(25일 캐시)
+    expires_at: EpochSeconds
+
+
+class YoutubeQuotaItem(CamelModel):
+    """pk = QUOTA#{YYYY-MM-DD}(UTC), sk = SEARCH. 일일 search.list 호출 수 (결정 0004-5)."""
+
+    pk: Annotated[str, Field(pattern=r"^QUOTA#\d{4}-\d{2}-\d{2}$")]
+    sk: Literal["SEARCH"] = "SEARCH"
+    count: NonNegative
     expires_at: EpochSeconds
 
 
@@ -231,6 +275,19 @@ class YoutubeVideoCacheItem(CamelModel):
 
 class UserPreferences(Preferences):
     reference_channel_ids: list[ChannelId] = Field(default_factory=list)
+    hidden_interests: list[str] = Field(default_factory=list)  # 사용자가 끈 관심사 이름(결정 0011)
+
+
+class UserInterest(CamelModel):
+    """구독·좋아요에서 뽑은 관심사(결정 0011). 유튜브 데이터라 YoutubeLink 안에 두고 함께 지운다."""
+
+    label: Annotated[str, Field(min_length=1, max_length=20)]
+    weight: Annotated[float, Field(ge=0, le=1)]
+    search_terms: Annotated[list[NonEmptyStr], Field(min_length=1, max_length=3)]
+    evidence_ids: Annotated[
+        list[NonEmptyStr], Field(min_length=1)
+    ]  # 채널·영상 ID만(제목은 저장 안 함)
+    embedding: Annotated[list[float], Field(min_length=1)]
 
 
 class YoutubeLink(CamelModel):
@@ -244,9 +301,10 @@ class YoutubeLink(CamelModel):
     style_profile_candidate: dict[Style, Annotated[float, Field(ge=0, le=1)]] = Field(
         default_factory=dict
     )
+    interests: list[UserInterest] = Field(default_factory=list)  # 결정 0011
 
 
 class UserItem(CamelModel):
-    user_id: NonEmptyStr  # Cognito sub
+    user_id: NonEmptyStr  # google:<Google ID 토큰 sub> (결정 0007-2)
     preferences: UserPreferences = Field(default_factory=UserPreferences)
     youtube: YoutubeLink | None = None

@@ -22,6 +22,7 @@ def _video(vid: str, duration: str = "PT12M3S", privacy: str = "public") -> dict
         "id": vid,
         "snippet": {
             "channelId": f"ch_{vid}",
+            "channelTitle": "여행 채널",
             "title": "오사카 브이로그",
             "description": "",
             "publishedAt": "2026-05-01T09:00:00Z",
@@ -71,6 +72,7 @@ def test_videos_parses_meta_and_chunks_by_50() -> None:
     assert len(metas) == 60
     assert metas[0].duration_sec == 723
     assert metas[0].channel_id == "ch_v0"
+    assert metas[0].channel_title == "여행 채널"
     assert api.units_used == 2
 
 
@@ -83,7 +85,10 @@ def test_error_does_not_leak_key() -> None:
     assert KEY not in repr(YouTubeDataApi(KEY, transport=t))
 
 
-def test_malformed_item_is_external_error() -> None:
-    t = RecordingTransport(lambda r: (200, {"items": [{"id": "a", "snippet": {}}]}))
-    with pytest.raises(ExternalApiError):
-        YouTubeDataApi(KEY, transport=t).videos(["a"])
+def test_malformed_or_live_item_is_skipped_not_the_batch() -> None:
+    live = _video("live")
+    del live["contentDetails"]  # 라이브·최초 공개 예정 영상은 재생 시간이 없다(나고야 2026-12-01)
+    items = [_video("a"), {"id": "broken", "snippet": {}}, live, _video("b")]
+    t = RecordingTransport(lambda r: (200, {"items": items}))
+    metas = YouTubeDataApi(KEY, transport=t).videos(["a", "broken", "live", "b"])
+    assert [m.video_id for m in metas] == ["a", "b"]
