@@ -318,6 +318,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
                   live={live}
                   sourceLabel={sourceLabel}
                   onSelect={select}
+                  photos={!demo}
                 />
               ))}
               {visible.length === 0 && <li className="p-6 text-center text-sm text-stone-600">이 조건에 맞는 장소가 없어요</li>}

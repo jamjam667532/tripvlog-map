@@ -1,5 +1,5 @@
 // 장소 카드. 이 서비스의 근거는 "어느 채널이 영상 몇 분에 들렀나"라서 카드도 영상 썸네일이 주인공이다.
-import { forwardRef, memo, useMemo } from "react";
+import { forwardRef, memo, useCallback, useMemo } from "react";
 
 import {
   CATEGORY_SHORT,
@@ -13,6 +13,7 @@ import {
   thumbnailUrl,
   youtubeLink,
 } from "../format";
+import { photosAvailable, usePlacePhoto, useSeenOnce } from "../placePhoto";
 import { SUBSCRIBED_THEME, type EvidenceLink, type RatingAspect, type ResultPlace } from "../types";
 
 interface Props {
@@ -23,6 +24,8 @@ interface Props {
   /** 근거 영상의 출처 이름: 채널 이름(진행 응답 videos[]), 없으면 "영상 N". */
   sourceLabel: (videoId: string) => string;
   onSelect: (placeId: string) => void;
+  /** 결정 0014: Google 장소 사진을 불러올지(시연 모드의 가짜 장소 ID에서는 끈다). */
+  photos?: boolean;
 }
 
 const ASPECTS: RatingAspect[] = ["taste", "price", "wait", "service"];
@@ -43,9 +46,20 @@ function byVideo(evidence: EvidenceLink[]): { videoId: string; channelId: string
 }
 
 const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
-  { place, selected, fresh, live, sourceLabel, onSelect },
+  { place, selected, fresh, live, sourceLabel, onSelect, photos = false },
   ref,
 ) {
+  // 카드가 화면에 들어왔을 때만 사진 1장을 부른다(비용)
+  const [watch, seen] = useSeenOnce<HTMLLIElement>();
+  const setRef = useCallback(
+    (el: HTMLLIElement | null) => {
+      watch(el);
+      if (typeof ref === "function") ref(el);
+      else if (ref) ref.current = el;
+    },
+    [watch, ref],
+  );
+  const photo = usePlacePhoto(place.placeId, photos && photosAvailable() && seen);
   const ratings = ASPECTS.map((a) => (place.ratings[a] ? formatRating(a, place.ratings[a]) : null)).filter(
     (x): x is string => x !== null,
   );
@@ -60,7 +74,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
 
   return (
     <li
-      ref={ref}
+      ref={setRef}
       className={`border-l-4 transition-colors ${
         selected ? "border-accent bg-white" : fresh ? "border-fresh bg-sky-50/70" : "border-transparent bg-white hover:bg-stone-50"
       }`}
@@ -72,18 +86,28 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
         onClick={() => onSelect(place.placeId)}
         className="flex w-full items-start gap-3 px-4 py-4 text-left"
       >
-        <span
-          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
-            selected ? "bg-accent" : "bg-ink"
-          }`}
-        >
-          {place.rank}
+        <span className="relative shrink-0">
+          {/* 장소 사진(없으면 첫 근거 영상 썸네일). 사진은 근거가 아니라 어떤 곳인지 알아보는 용도 */}
+          <img
+            src={photo?.src ?? (videos[0] ? thumbnailUrl(videos[0].videoId) : undefined)}
+            alt=""
+            loading="lazy"
+            className="h-16 w-16 rounded-xl bg-stone-200 object-cover"
+          />
+          <span
+            className={`absolute -top-1.5 -left-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold text-white ${
+              selected ? "bg-accent" : "bg-ink"
+            }`}
+          >
+            {place.rank}
+          </span>
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-baseline justify-between gap-2">
             <span className="text-[17px] leading-snug font-bold text-ink">{place.name}</span>
             <span className="shrink-0 text-xs text-stone-600">{meta.join(" · ")}</span>
           </span>
+          {photo?.author && <span className="-mt-1.5 text-[11px] text-stone-500">사진 {photo.author.name} · Google</span>}
 
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="flex shrink-0" aria-hidden="true">
@@ -121,7 +145,25 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
       </button>
 
       {selected && (
-        <div id={detailsId} className="flex flex-col gap-5 pr-4 pb-5 pl-14 text-sm">
+        <div id={detailsId} className="flex flex-col gap-5 pr-4 pb-5 pl-[92px] text-sm">
+          {photo && (
+            <figure className="flex flex-col gap-1">
+              <img src={photo.src} alt={`${place.name} 사진`} loading="lazy" className="aspect-[16/9] w-full rounded-xl bg-stone-200 object-cover" />
+              {photo.author && (
+                <figcaption className="text-[11px] text-stone-500">
+                  사진{" "}
+                  {photo.author.uri ? (
+                    <a href={photo.author.uri} target="_blank" rel="noreferrer" className="underline">
+                      {photo.author.name}
+                    </a>
+                  ) : (
+                    photo.author.name
+                  )}{" "}
+                  · Google · 영상 근거가 아닌 참고 사진
+                </figcaption>
+              )}
+            </figure>
+          )}
           <section className="flex flex-col gap-3" aria-label="근거 영상">
             {videos.map((v) => (
               <div key={v.videoId} className="flex gap-3">

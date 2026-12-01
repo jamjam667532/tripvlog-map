@@ -1,4 +1,6 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { osakaDemoResult } from "../mock/osakaDemo";
@@ -6,6 +8,11 @@ import type { JobResult } from "../types";
 import ResultView from "./ResultView";
 
 vi.mock("./MapPanel", () => ({ default: () => <div data-testid="map" /> }));
+
+// 장소 사진(결정 0014)이 TanStack Query를 쓴다
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
 
 const ALL_NAMES = osakaDemoResult("j").places.map((p) => p.name);
 // 카드 버튼 순서대로 장소 이름만 (순위 숫자·배지는 바뀔 수 있다)
@@ -26,7 +33,7 @@ describe("ResultView 진행 중 결과", () => {
   it("새 결과가 와도 보던 순서를 지키고, 평가가 붙으면 '새 평가 N개'를 띄운다", () => {
     const full = osakaDemoResult("j");
     const first = live(full, 3);
-    const { rerender } = render(<ResultView result={first} stage="PARTIAL_LIVE" videos={[]} demo={false} onReset={() => {}} />);
+    const { rerender } = render(<ResultView result={first} stage="PARTIAL_LIVE" videos={[]} demo={false} onReset={() => {}} />, { wrapper });
     expect(screen.getAllByText("평가 보강 중")).toHaveLength(3);
     expect(screen.getAllByText(/지금까지 분석한 5개 채널 중/).length).toBe(3);
 
@@ -56,13 +63,13 @@ describe("ResultView 진행 중 결과", () => {
   });
 
   it("종류 칩으로 카페만 본다", () => {
-    render(<ResultView result={osakaDemoResult("j")} stage={undefined} videos={[]} demo={false} onReset={() => {}} />);
+    render(<ResultView result={osakaDemoResult("j")} stage={undefined} videos={[]} demo={false} onReset={() => {}} />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: /^카페 \d+$/ }));
     expect(names().every((n) => /커피|아일랜드/.test(n))).toBe(true);
   });
 
   it("태그 칩과 이름 있는 동네로 거른다", () => {
-    render(<ResultView result={osakaDemoResult("j")} stage={undefined} videos={[]} demo={false} onReset={() => {}} />);
+    render(<ResultView result={osakaDemoResult("j")} stage={undefined} videos={[]} demo={false} onReset={() => {}} />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: "#디저트" }));
     expect(names()).toEqual(["모토커피 · 기타하마"]);
     fireEvent.click(screen.getByRole("button", { name: "#디저트" }));
@@ -77,7 +84,7 @@ describe("ResultView 진행 중 결과", () => {
       { videoId: "vghwtv344yI", state: "DONE" as const, channelTitle: "먹방 채널" },
       { videoId: "j310ARBk0G4", state: "DONE" as const },
     ];
-    render(<ResultView result={result} stage={undefined} videos={videos} demo={false} onReset={() => {}} />);
+    render(<ResultView result={result} stage={undefined} videos={videos} demo={false} onReset={() => {}} />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: /겟토타니마치/ }));
     expect(screen.getAllByRole("link", { name: /^먹방 채널 · 영상 \d+:\d+ 지점/ }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /큐슈라멘/ }));
@@ -86,7 +93,7 @@ describe("ResultView 진행 중 결과", () => {
 
   it("끝났는데 확정 장소가 없으면 없다고 보여 준다", () => {
     const empty = { ...osakaDemoResult("j"), places: [] };
-    render(<ResultView result={empty} stage="FINAL" videos={[]} demo={false} onReset={() => {}} />);
+    render(<ResultView result={empty} stage="FINAL" videos={[]} demo={false} onReset={() => {}} />, { wrapper });
     expect(screen.getByText(/지점을 확정한 장소가 없어요/)).toBeInTheDocument();
   });
 });
