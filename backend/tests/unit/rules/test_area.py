@@ -58,3 +58,30 @@ def near_destination_empty() -> bool:
     from shared.rules.area import near_destination
 
     return near_destination([], None) == set()
+
+
+def test_area_named_by_most_common_video_neighborhood() -> None:
+    pts = [("a", 34.6687, 135.5013), ("b", 34.6690, 135.5020), ("c", 34.6935, 135.5050)]
+    names = {
+        "a": ["글리코 사인 · 도톤보리", "글리코 · 도톤보리"],
+        "b": ["스시로 · 도톤보리점", "이치란 · 난바"],
+        "c": ["모토커피"],  # 동네 표기 없음
+    }
+    groups = area_groups(pts, names=names)
+    assert groups["a"] == groups["b"] == "도톤보리"
+    assert groups["c"] == "지역 1"
+
+
+def test_area_hint_ignores_branch_words() -> None:
+    from shared.rules.area import area_hint
+
+    assert area_hint("스시로 · 난바 분점") == "난바"
+    assert area_hint("가게 · 본관") is None
+    assert area_hint("가게 · 2호점") is None
+    assert area_hint("가게") is None
+
+
+def test_same_neighborhood_in_two_cells_gets_a_number() -> None:
+    pts = [("a", 34.66, 135.50), ("b", 34.80, 135.70)]
+    names = {"a": ["x · 우메다"], "b": ["y · 우메다"]}
+    assert area_groups(pts, names=names) == {"a": "우메다", "b": "우메다 2"}

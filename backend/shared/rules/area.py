@@ -1,11 +1,14 @@
 """[4] 지역 묶음 (spec §5.5). 좌표 격자로 가까운 장소를 묶는다. 일자·순서 개념은 없다.
 
-이름은 Google 응답을 저장할 수 없어 "지역 1", "지역 2"…로 붙인다.
-가장 높은 순위 장소가 있는 묶음이 "지역 1"이다(결정 0004-7).
+이름: Google 응답 이름은 저장할 수 없으므로, 묶음 안 장소들의 **영상 표기**
+("글리코 사인 · 도톤보리"의 "도톤보리")에서 가장 많이 나온 동네 이름을 쓴다.
+표기가 없는 묶음은 "지역 1", "지역 2"….
+가장 높은 순위 장소가 있는 묶음이 먼저다(결정 0004-7).
 """
 
 import math
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Mapping, Sequence
 
 # TODO(tune): 도시 크기에 맞게 조정. 약 2 km
 CELL_KM = 2.0
@@ -18,17 +21,65 @@ def _cell(lat: float, lng: float, cell_km: float) -> tuple[int, int]:
     return math.floor(lat / lat_step), math.floor(lng / lng_step)
 
 
+# 동네 이름이 아닌 지점 표기
+_NOT_AREA = frozenset({"본관", "별관", "신관", "본점", "분점", "지점", "본사"})
+
+
+def area_hint(name: str) -> str | None:
+    """영상 표기 "가게 · 동네"에서 동네 이름. "도톤보리점"·"난바 분점" → "도톤보리"·"난바"."""
+    if " · " not in name:
+        return None
+    hint = name.rsplit(" · ", 1)[1].strip()
+    words = hint.split()
+    if words and words[-1] in _NOT_AREA:
+        words = words[:-1]
+    hint = " ".join(words)
+    if hint.endswith("점") and len(hint) > 2:
+        hint = hint[:-1]
+    if len(hint) < 2 or hint in _NOT_AREA or any(ch.isdigit() for ch in hint):
+        return None
+    return hint
+
+
 def area_groups(
-    ranked_points: Sequence[tuple[str, float, float]], *, cell_km: float = CELL_KM
+    ranked_points: Sequence[tuple[str, float, float]],
+    *,
+    cell_km: float = CELL_KM,
+    names: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, str]:
-    """(placeId, lat, lng)를 순위 순으로 받아 placeId → 지역 이름."""
-    labels: dict[tuple[int, int], str] = {}
-    result: dict[str, str] = {}
+    """(placeId, lat, lng)를 순위 순으로 받아 placeId → 지역 이름.
+
+    names: placeId → 그 장소의 영상 표기들. 묶음마다 가장 많은 동네 이름
+    (같으면 순위가 앞선 장소의 것).
+    """
+    cells: dict[tuple[int, int], list[str]] = {}
     for place_id, lat, lng in ranked_points:
-        cell = _cell(lat, lng, cell_km)
-        if cell not in labels:
-            labels[cell] = f"지역 {len(labels) + 1}"
-        result[place_id] = labels[cell]
+        cells.setdefault(_cell(lat, lng, cell_km), []).append(place_id)
+
+    result: dict[str, str] = {}
+    used: set[str] = set()
+    unnamed = 0
+    for members in cells.values():
+        hints: Counter[str] = Counter()
+        first: dict[str, int] = {}
+        for i, pid in enumerate(members):
+            for n in (names or {}).get(pid, ()):
+                h = area_hint(n)
+                if h:
+                    hints[h] += 1
+                    first.setdefault(h, i)
+        if hints:
+            label = min(hints, key=lambda h: (-hints[h], first[h], h))
+            k = 2
+            base = label
+            while label in used:  # 떨어진 두 묶음이 같은 동네 이름이면 번호를 붙인다
+                label, k = f"{base} {k}", k + 1
+        else:
+            unnamed += 1
+            label = f"지역 {unnamed}"
+        used.add(label)
+        for pid in members:
+            result[pid] = label
     return result
 
 

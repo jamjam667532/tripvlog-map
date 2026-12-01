@@ -134,7 +134,7 @@ def test_aggregate_builds_ranked_result(
     ]
     assert [e["startSec"] for e in ichiran["evidence"]] == [750, 900, 300]
     assert ichiran["name"] == "이치란 · 도톤보리"  # 1:1 동수 → 채널 ID 순(c1)
-    assert (ichiran["areaGroup"], cafe["areaGroup"]) == ("지역 1", "지역 1")
+    assert (ichiran["areaGroup"], cafe["areaGroup"]) == ("도톤보리", "도톤보리")
     assert cafe["name"] == "카페"  # 매칭 요약에 없으면 PLACE 아이템의 영상 표기
     assert body["unconfirmed"] == [{"names": ["스타벅스", "스벅"], "reason": "MULTIPLE_BRANCHES"}]
 

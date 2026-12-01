@@ -100,7 +100,7 @@ YouTube 캐시(25일)에서 붙이므로 **없을 수 있다**. `types.ts`의 `s
     "placeId": "ChIJ...", "name": "이치란 · 도톤보리",      // 영상 기반 표기(Google 이름 아님)
     "category": "RESTAURANT|CAFE|ATTRACTION|OTHER",
     "lat": 34.6, "lng": 135.5,                              // 지도 표시용(저장 금지)
-    "areaGroup": "지역 1",                                  // 2 km 격자 묶음. 이름 없음(아래 7절)
+    "areaGroup": "도톤보리",                                // 2 km 격자 묶음. 영상 표기의 동네 이름, 없으면 "지역 N"
     "rank": 1, "matchStatus": "CONFIRMED",
     "channels": {"visited": 2, "denominator": 5},           // "분석 성공 5개 채널 중 2개 방문"
     "ratings": {"taste": {"positive":1,"negative":0,"mixed":0}, "price": {...}, "wait": {...}, "service": {...}},  // 있는 항목만
@@ -160,7 +160,7 @@ YouTube 캐시(25일)에서 붙이므로 **없을 수 있다**. `types.ts`의 `s
 | 필요 | 지금 | 화면에서 할 일 |
 | --- | --- | --- |
 | 채널 이름, 영상 제목 | **진행 응답 `videos[]`에 있음**(2026-12-01). 결과 JSON에는 없음 | `videos[]`에서 `videoId`로 찾아 쓴다. 없으면 “영상 N” |
-| 지역 이름 | `areaGroup`은 "지역 N"뿐(Google 이름 저장 금지) | 지역 필터를 없애거나 지도 확대로 대체 |
+| 지역 이름 | `areaGroup`은 영상 표기의 동네 이름(예: 도톤보리), 표기가 없으면 "지역 N"(2026-12-01) | 이름 있는 지역만 필터로 보여 주거나 지도 확대로 대체 |
 | 장소 사진·주소·영업시간 | 없음(Google 응답 저장 금지) | 넣지 않는다. 지도 마커 클릭 시 Google 지도 링크(`https://www.google.com/maps/place/?q=place_id:{placeId}`)는 가능 |
 
 백엔드 변경이 필요하면 `docs/memo-frontend-needs.md`에 적고 사람에게 알린다(백엔드 세션이 처리).

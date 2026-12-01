@@ -191,7 +191,9 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
     # TODO(decision 0004-4): 좌표가 만료된 장소는 지도 결과에서 빼고 순위를 다시 매긴다
     pinned = [r for r in ranked if r.place_id in near]
     areas = area_groups(
-        [(r.place_id, coords[r.place_id].lat, coords[r.place_id].lng) for r in pinned]
+        [(r.place_id, coords[r.place_id].lat, coords[r.place_id].lng) for r in pinned],
+        # 지역 이름은 영상 표기의 동네 이름에서(Google 이름 아님)
+        names={pid: [n for _, n in named] for pid, named in names_by_place.items()},
     )
     by_id = {a.place_id: a for a in aggregates}
 
