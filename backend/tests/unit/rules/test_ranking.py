@@ -116,3 +116,13 @@ def test_ties_prefer_more_ratings_then_time_evidence() -> None:
         "M_timed",
         "A_plain",
     ]
+
+
+def test_convenience_stores_and_supermarkets_are_everyday_stores() -> None:
+    from shared.rules.ranking import is_everyday_store
+
+    assert is_everyday_store(["패밀리마트 · 간사이공항"])
+    assert is_everyday_store(["라이프 마트"])
+    assert is_everyday_store(["セブンイレブン 難波店"])
+    assert not is_everyday_store(["돈키호테 · 도톤보리"])
+    assert not is_everyday_store(["스마트 카페"])

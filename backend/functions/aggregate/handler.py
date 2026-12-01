@@ -22,10 +22,15 @@ from botocore.exceptions import ClientError
 
 from shared.repos import Repos, analysis_key, live_result_key, result_key, with_refs
 from shared.rules.aggregation import aggregate_places, job_status, successful_channels
-from shared.rules.area import area_groups, destination_key, near_destination
+from shared.rules.area import (
+    area_groups,
+    destination_key,
+    duplicate_places,
+    near_destination,
+)
 from shared.rules.evidence import choose_display_name
 from shared.rules.interests import place_theme_boosts
-from shared.rules.ranking import rank_places
+from shared.rules.ranking import is_everyday_store, rank_places
 from shared.rules.replacement import choose_replacement
 from shared.rules.taste import profile_of
 from shared.schemas.common import Category
@@ -188,8 +193,27 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
         ],
         center,
     )
+    display = {
+        r.place_id: choose_display_name(names_by_place[r.place_id])
+        or (stored[r.place_id].extracted_name if r.place_id in stored else r.place_id)
+        for r in ranked
+    }
+    # 편의점·마트(OTHER)는 뺀다. 같은 이름이 1 km 안에 두 번이면 순위가 앞선 것만 남긴다
+    stores = {
+        r.place_id
+        for r in ranked
+        if categories.get(r.place_id) == "OTHER"
+        and is_everyday_store([display[r.place_id], *(n for _, n in names_by_place[r.place_id])])
+    }
+    in_range = [r for r in ranked if r.place_id in near and r.place_id not in stores]
+    dups = duplicate_places(
+        [
+            (r.place_id, display[r.place_id], coords[r.place_id].lat, coords[r.place_id].lng)
+            for r in in_range
+        ]
+    )
     # TODO(decision 0004-4): 좌표가 만료된 장소는 지도 결과에서 빼고 순위를 다시 매긴다
-    pinned = [r for r in ranked if r.place_id in near]
+    pinned = [r for r in in_range if r.place_id not in dups]
     areas = area_groups(
         [(r.place_id, coords[r.place_id].lat, coords[r.place_id].lng) for r in pinned],
         # 지역 이름은 영상 표기의 동네 이름에서(Google 이름 아님)
@@ -201,9 +225,7 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
     places: list[ResultPlace] = []
     for rank, r in enumerate(pinned, start=1):
         agg = by_id[r.place_id]
-        name = choose_display_name(names_by_place[r.place_id]) or (
-            stored[r.place_id].extracted_name if r.place_id in stored else r.place_id
-        )
+        name = display[r.place_id]
         places.append(
             ResultPlace(
                 place_id=r.place_id,

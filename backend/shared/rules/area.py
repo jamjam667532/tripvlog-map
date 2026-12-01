@@ -133,3 +133,26 @@ def near_destination(
     if c is None:
         return set()
     return {pid for pid, lat, lng in points if distance_km(c, (lat, lng)) <= max_km}
+
+
+# ---------- 같은 장소가 두 번(placeId만 다름) ----------
+DUPLICATE_KM = 1.0  # TODO(tune)
+
+
+def duplicate_places(
+    ranked: Sequence[tuple[str, str, float, float]], *, max_km: float = DUPLICATE_KM
+) -> set[str]:
+    """(placeId, 표시 이름, lat, lng)를 순위 순으로 받아, 앞선 장소와 같은 이름·max_km 안이면 뺄 ID.
+
+    Google이 같은 곳을 다른 placeId로 찾는 경우(예: "도톤보리" 1위·33위). 지점이 다른 체인은
+    표시 이름에 동네가 붙어 이름이 달라 합쳐지지 않는다.
+    """
+    kept: list[tuple[str, float, float]] = []
+    drop: set[str] = set()
+    for pid, name, lat, lng in ranked:
+        key = " ".join(name.split()).casefold()
+        if any(k == key and distance_km((la, ln), (lat, lng)) <= max_km for k, la, ln in kept):
+            drop.add(pid)
+        else:
+            kept.append((key, lat, lng))
+    return drop

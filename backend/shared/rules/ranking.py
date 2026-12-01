@@ -85,6 +85,36 @@ def score(
     return s
 
 
+# 편의점·슈퍼마켓은 여행 추천이 아니다. #쇼핑·#디저트가 붙어도 OTHER면 뺀다(오사카, 2026-12-02).
+# 돈키호테 같은 쇼핑 명소는 해당하지 않는다. 띄어쓰기·대소문자 무시
+EVERYDAY_STORE_WORDS = (
+    "패밀리마트",
+    "훼미리마트",
+    "ファミリーマート",
+    "familymart",
+    "세븐일레븐",
+    "セブンイレブン",
+    "7-eleven",
+    "seveneleven",
+    "로손",
+    "ローソン",
+    "lawson",
+    "미니스톱",
+    "ミニストップ",
+    "라이프마트",
+    "ライフ",
+    "슈퍼마켓",
+    "スーパー",
+    "편의점",
+    "コンビニ",
+)
+
+
+def is_everyday_store(names: Collection[str]) -> bool:
+    text = " ".join(names).casefold().replace(" ", "")
+    return any(w.casefold() in text for w in EVERYDAY_STORE_WORDS)
+
+
 def in_scope(agg: PlaceAggregate, category: Category | None) -> bool:
     """확정 결정 7: 식당·카페·관광지. OTHER는 동행 말고 장소 태그가 있을 때만(쇼핑몰·시장 등)."""
     if category != "OTHER":  # 식당·카페·관광지, 또는 분류를 모르면(빼지 않는다)

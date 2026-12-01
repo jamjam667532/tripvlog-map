@@ -93,3 +93,16 @@ def test_destination_name_is_not_an_area_name() -> None:
     assert area_hint("가게 · 교토", "교토") is None
     assert area_hint("가게 · 교토가라스마", "교토") == "가라스마"
     assert area_hint("가게 · 교토 기온", "교토") == "기온"
+
+
+def test_same_name_within_1km_keeps_the_higher_ranked() -> None:
+    from shared.rules.area import duplicate_places
+
+    ranked = [
+        ("dotonbori-a", "도톤보리", 34.6687, 135.5013),
+        ("sushiro-1", "스시로 · 도톤보리점", 34.6690, 135.5020),
+        ("dotonbori-b", "도톤보리 ", 34.6690, 135.5030),  # 같은 이름, 약 0.2 km
+        ("sushiro-2", "스시로 · 난바점", 34.6650, 135.5010),  # 이름이 달라 남는다
+        ("dotonbori-far", "도톤보리", 34.70, 135.55),  # 같은 이름이라도 멀면 남긴다
+    ]
+    assert duplicate_places(ranked) == {"dotonbori-b"}
