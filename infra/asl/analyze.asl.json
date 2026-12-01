@@ -38,7 +38,7 @@
     "AnalyzeVideos": {
       "Type": "Map",
       "ItemsPath": "$.videoRefs",
-      "MaxConcurrency": 1,
+      "MaxConcurrency": 2,
       "ResultPath": null,
       "ItemProcessor": {
         "ProcessorConfig": {

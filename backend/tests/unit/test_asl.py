@@ -104,9 +104,17 @@ def test_aggregate_payloads_are_valid_events(name: str) -> None:
     assert AggregateInput.model_validate(event).action == _payload(name)["action"]
 
 
-def test_map_runs_one_video_at_a_time_until_global_rate_limit_exists() -> None:
-    # docs/deploy-runbook.md §9-A: Gemini 분당 제한이 Lambda 전체에서 지켜지기 전에는 1
-    assert ASL["States"]["AnalyzeVideos"]["MaxConcurrency"] == 1
+def test_parallel_videos_stay_within_gemini_rate_per_model() -> None:
+    """영상 동시 분석 수 x Lambda당 모델별 분당 한도 <= 14(무료 15에서 1 여유).
+
+    전역 제한기가 없으므로 한도를 Lambda 수로 나눠 지킨다(deploy-runbook §9-A, 2026-12-02 동시 2).
+    """
+    import json
+    from pathlib import Path
+
+    env = json.loads((Path(__file__).resolve().parents[3] / "infra/lambda-env.json").read_text())
+    rpm = int(env["Variables"]["GEMINI_RPM"])
+    assert ASL["States"]["AnalyzeVideos"]["MaxConcurrency"] * rpm <= 14
 
 
 def test_collect_failure_still_finishes_the_job() -> None:

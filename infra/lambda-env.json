@@ -15,6 +15,7 @@
     "EMBEDDING_MODEL_ID": "bedrock-titan-embed-v2",
     "GOOGLE_CLIENT_ID": "1093196926075-918nuiptie53fgdookiqhmn9q1vps879.apps.googleusercontent.com",
     "OBSERVATION_VERSION": "v4-seg190",
-    "THEME_SEARCHES": "5"
+    "THEME_SEARCHES": "5",
+    "GEMINI_RPM": "7"
   }
 }

@@ -23,6 +23,7 @@ POST   /public/auth/google      (JWT 없음, 결정 0012) Google 일회용 코�
 import base64
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -124,6 +125,18 @@ def _body(event: dict[str, Any]) -> Any:
     return json.loads(raw or "{}")
 
 
+EVIDENCE_TITLE_CHARS = 30
+_HASHTAG = re.compile(r"#\S+")
+
+
+def clean_title(title: str) -> str:
+    """근거 제목: 해시태그를 지우고 한 줄로 자른다(쇼츠 제목은 #태그가 길다)."""
+    text = " ".join(_HASHTAG.sub(" ", title).split())
+    if len(text) > EVIDENCE_TITLE_CHARS:
+        text = text[: EVIDENCE_TITLE_CHARS - 1].rstrip() + "…"
+    return text or title[:EVIDENCE_TITLE_CHARS]
+
+
 def _interest_views(
     interests: list[UserInterest], hidden: list[str], titles: dict[str, str] | None = None
 ) -> list[InterestView]:
@@ -134,7 +147,7 @@ def _interest_views(
             label=i.label,
             weight=i.weight,
             search_terms=list(i.search_terms),
-            evidence_titles=[titles[e] for e in i.evidence_ids if e in titles][:3],
+            evidence_titles=[clean_title(titles[e]) for e in i.evidence_ids if e in titles][:3],
             hidden=i.label in hidden,
         )
         for i in interests

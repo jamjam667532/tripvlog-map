@@ -400,3 +400,12 @@ def test_interest_input_is_sorted_so_same_youtube_gives_same_prompt(
     call(deps, event("POST /me/youtube/import", token=TOKEN))
     channels, liked = extractor.inputs[-1]
     assert channels == sorted(channels) and liked == sorted(liked)
+
+
+def test_evidence_titles_drop_hashtags_and_fit_one_line() -> None:
+    from functions.api_me.handler import clean_title
+
+    long = "[아일릿] 나 두고 어디가 #illit #아일릿 #이로하 #iroha #위버스라이브 #weverse"
+    assert clean_title(long) == "[아일릿] 나 두고 어디가"
+    assert clean_title("가" * 50).endswith("…") and len(clean_title("가" * 50)) == 30
+    assert clean_title("#only #tags") == "#only #tags"[:30]
