@@ -91,3 +91,25 @@ export function formatRating(aspect: RatingAspect, r: RatingCount): string | nul
 
 /** YouTube 썸네일. 영상 ID로 만들 수 있어 응답 필드가 필요 없다. */
 export const thumbnailUrl = (videoId: string) => `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
+
+/** 필터 칩용 짧은 종류 이름. "기타"는 칩으로 두지 않는다(전체에만 포함). */
+export const KIND_FILTERS: readonly Category[] = ["RESTAURANT", "CAFE", "ATTRACTION"];
+export const CATEGORY_SHORT: Record<Category, string> = {
+  RESTAURANT: "식당",
+  CAFE: "카페",
+  ATTRACTION: "관광",
+  OTHER: "기타",
+};
+
+/** 영상 표기에서 동네 이름을 못 찾은 묶음("지역 N")인지. 이름 있는 지역만 필터로 보여 준다. */
+const UNNAMED_AREA = /^지역 \d+$/;
+export const isNamedArea = (area: string | null | undefined): area is string => !!area && !UNNAMED_AREA.test(area);
+
+/** 관심사 근거 제목: #해시태그를 지우고 공백을 정리한다. 한 줄 말줄임은 화면(CSS)에서. */
+export function cleanTitle(title: string): string {
+  return title.replace(/#[^\s#]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** 장소 ID로 여는 Google 지도 링크(이름·주소는 저장하지 않으므로 ID로만). */
+export const googleMapsLink = (placeId: string) =>
+  `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}`;

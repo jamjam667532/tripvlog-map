@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { formatChannelSample, formatRating, formatTimeEvidence, formatVideoPosition, youtubeLink } from "./format";
+import {
+  cleanTitle,
+  formatChannelSample,
+  formatRating,
+  formatTimeEvidence,
+  formatVideoPosition,
+  googleMapsLink,
+  isNamedArea,
+  youtubeLink,
+} from "./format";
 
 describe("formatVideoPosition", () => {
   it("재생 위치를 '영상 … 지점'으로 표기한다", () => {
@@ -47,5 +56,27 @@ describe("formatRating", () => {
   it("0이 아닌 값만 나열한다", () => {
     expect(formatRating("taste", { positive: 3, negative: 0, mixed: 1 })).toBe("맛 긍정 3 · 혼합 1");
     expect(formatRating("wait", { positive: 0, negative: 0, mixed: 0 })).toBeNull();
+  });
+});
+
+describe("isNamedArea", () => {
+  it("동네 이름은 필터로, 이름 없는 '지역 N'은 빼고", () => {
+    expect(isNamedArea("도톤보리")).toBe(true);
+    expect(isNamedArea("우메다 2")).toBe(true);
+    expect(isNamedArea("지역 3")).toBe(false);
+    expect(isNamedArea(null)).toBe(false);
+  });
+});
+
+describe("cleanTitle", () => {
+  it("해시태그를 지우고 공백을 정리한다", () => {
+    expect(cleanTitle("교토 건축 산책 #건축 #교토여행  #vlog")).toBe("교토 건축 산책");
+    expect(cleanTitle("#shorts 안도 다다오")).toBe("안도 다다오");
+  });
+});
+
+describe("googleMapsLink", () => {
+  it("장소 ID로 Google 지도를 연다", () => {
+    expect(googleMapsLink("ChIJ_x")).toBe("https://www.google.com/maps/place/?q=place_id:ChIJ_x");
   });
 });

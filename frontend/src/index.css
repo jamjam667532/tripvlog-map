@@ -1,1 +1,27 @@
 @import "tailwindcss";
+
+/* 디자인 토큰. 생김새를 바꿀 때는 여기부터 고친다(컴포넌트에 색 hex를 직접 쓰지 않는다). */
+@theme {
+  --font-sans: "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+
+  --color-ink: #14213d; /* 제목·선택·기본 핀 */
+  --color-ink-soft: #1d2f56;
+  --color-ink-mute: #c9d1e0; /* 남색 바탕 위 보조 글자 */
+  --color-paper: #f7f5f0; /* 바탕 */
+  --color-accent: #e2703a; /* 주요 버튼·선택 핀 */
+  --color-accent-strong: #b04a17; /* 흰 바탕 위 강조 글자(대비 4.5:1 이상) */
+  --color-accent-soft: #fbe3d3;
+  --color-fresh: #2d5ba8; /* 새로 확인된 장소·링크 */
+  --color-theme: #5b21b6; /* 관심사로 찾은 장소 */
+  --color-theme-soft: #ede9fe;
+  --color-map: #eef0ec; /* 지도 없을 때 바탕 */
+  --color-line: #e7e5e4; /* 구분선 */
+}
+
+@layer base {
+  body {
+    background: var(--color-paper);
+    word-break: keep-all; /* 한국어 단어 중간에서 줄을 바꾸지 않는다 */
+    overflow-wrap: anywhere;
+  }
+}
