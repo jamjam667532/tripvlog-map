@@ -161,7 +161,10 @@ YouTube 캐시(25일)에서 붙이므로 **없을 수 있다**. `types.ts`의 `s
 | --- | --- | --- |
 | 채널 이름, 영상 제목 | **진행 응답 `videos[]`에 있음**(2026-12-01). 결과 JSON에는 없음 | `videos[]`에서 `videoId`로 찾아 쓴다. 없으면 “영상 N” |
 | 지역 이름 | `areaGroup`은 영상 표기의 동네 이름(예: 도톤보리), 표기가 없으면 "지역 N"(2026-12-01) | 이름 있는 지역만 필터로 보여 주거나 지도 확대로 대체 |
-| 장소 사진·주소·영업시간 | 없음(Google 응답 저장 금지) | 넣지 않는다. 지도 마커 클릭 시 Google 지도 링크(`https://www.google.com/maps/place/?q=place_id:{placeId}`)는 가능 |
+| 장소 사진 | 없음(Google 응답 저장 금지) | **결정 0014(2026-12-02, `feature/frontend-redesign`)로 바뀜:** 프론트가 브라우저에서 Places API(New)로 첫 사진 1장을 카드가 보일 때 조회, 저장 없음, 촬영자 표시. **지도 전용 키**(웹사이트 제한)에 Places API (New) 허용이 필요하다(아래) |
+| 주소·영업시간 | 없음(Google 응답 저장 금지) | 넣지 않는다. 지도 마커 클릭 시 Google 지도 링크(`https://www.google.com/maps/place/?q=place_id:{placeId}`)는 가능 |
+
+**키 (2026-12-02 분리):** 화면 키 `VITE_GOOGLE_MAPS_API_KEY`는 서버 키와 **다른 지도 전용 키**다(웹사이트 제한: CloudFront 주소·localhost:5173). 허용 API는 Maps JavaScript API, 결정 0014 사진을 쓰려면 Places API (New)도 이 키에 허용해야 한다(사람이 콘솔에서). 서버 키(YouTube·Places)는 화면에 쓰지 않는다.
 
 백엔드 변경이 필요하면 `docs/memo-frontend-needs.md`에 적고 사람에게 알린다(백엔드 세션이 처리).
 
