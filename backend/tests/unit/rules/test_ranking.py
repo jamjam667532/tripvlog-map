@@ -85,3 +85,34 @@ def test_companion_tag_adds_weight_only_for_chosen_companion() -> None:
 def test_place_tags_are_the_union_over_its_evidence() -> None:
     evs = [_tagged("P", "ch1", "v1", ["시장·길거리"]), _tagged("P", "ch2", "v2", ["친구"])]
     assert _aggs(evs)[0].tags == {"시장·길거리", "친구"}
+
+
+def test_other_places_need_a_place_tag_to_be_ranked() -> None:
+    """확정 결정 7: 호텔·교통(OTHER, 태그 없음·동행뿐)은 빼고 쇼핑몰·시장(OTHER+태그)은 남긴다."""
+    evs = [
+        _tagged("HOTEL", "ch1", "v1", ["친구", "혼자"]),
+        _tagged("TRAIN", "ch2", "v2", []),
+        _tagged("MALL", "ch3", "v3", ["쇼핑"]),
+        _tagged("FOOD", "ch4", "v4", []),
+    ]
+    cats: dict[str, Category] = {
+        "HOTEL": "OTHER",
+        "TRAIN": "OTHER",
+        "MALL": "OTHER",
+        "FOOD": "RESTAURANT",
+    }
+    assert {r.place_id for r in rank_places(_aggs(evs), categories=cats)} == {"MALL", "FOOD"}
+
+
+def test_ties_prefer_more_ratings_then_time_evidence() -> None:
+    """방문 채널 수가 같으면 placeId가 아니라 근거가 많은 장소가 앞(호텔이 1위로 오던 문제)."""
+    evs = [
+        evidence("A_plain", "ch1", "v1"),
+        evidence("Z_rated", "ch2", "v2", ratings={"taste": "POSITIVE", "service": "POSITIVE"}),
+        evidence("M_timed", "ch3", "v3", time=[{"kind": "SCENE", "situation": "NIGHT"}]),
+    ]
+    assert [r.place_id for r in rank_places(_aggs(evs), categories={})] == [
+        "Z_rated",
+        "M_timed",
+        "A_plain",
+    ]

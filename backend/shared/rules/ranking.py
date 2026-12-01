@@ -7,13 +7,20 @@
      + 고른 동행 태그가 있으면 COMPANION_WEIGHT
      + 취향 스타일 비율과 겹치는 몫 x TASTE_WEIGHT (로그인 작업, 결정 0010 개정)
      + 이 장소가 나온 영상의 관심사 점수 x THEME_WEIGHT (로그인 작업, 결정 0011)
+
+범위(확정 결정 7: 식당·카페·관광지): 분류가 OTHER인 장소는 장소 태그(쇼핑·시장·체험·야경 등)가
+있을 때만 순위에 넣는다. 호텔·교통처럼 태그가 없거나 동행 태그뿐이면 뺀다.
+동점: 방문 채널 수 → 긍정 평가 수(모든 항목) → 시간대 근거 수 → 근거 수 → placeId.
 """
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import get_args
 
 from shared.rules.aggregation import PlaceAggregate
 from shared.schemas.common import Category, Companion, Style
+
+COMPANION_TAGS: frozenset[str] = frozenset(get_args(Companion))
 
 # TODO(tune): experiments/의 dev 라벨로 조정한다
 POSITIVE_WEIGHT = 0.5
@@ -78,6 +85,24 @@ def score(
     return s
 
 
+def in_scope(agg: PlaceAggregate, category: Category | None) -> bool:
+    """확정 결정 7: 식당·카페·관광지. OTHER는 동행 말고 장소 태그가 있을 때만(쇼핑몰·시장 등)."""
+    if category != "OTHER":  # 식당·카페·관광지, 또는 분류를 모르면(빼지 않는다)
+        return True
+    return bool(agg.tags - COMPANION_TAGS)
+
+
+def tie_break(agg: PlaceAggregate) -> tuple[int, int, int, int, str]:
+    positives = sum(r.positive for r in agg.ratings.values()) + agg.overall.positive
+    return (
+        -agg.channels_visited,
+        -positives,
+        -len(agg.time_evidence),
+        -len(agg.evidence),
+        agg.place_id,
+    )
+
+
 def rank_places(
     aggregates: Sequence[PlaceAggregate],
     *,
@@ -103,7 +128,7 @@ def rank_places(
             a,
         )
         for a in aggregates
-        if a.channels_visited > 0
+        if a.channels_visited > 0 and in_scope(a, categories.get(a.place_id))
     ]
-    scored.sort(key=lambda x: (-x[0], -x[1].channels_visited, x[1].place_id))
+    scored.sort(key=lambda x: (-x[0], *tie_break(x[1])))
     return [Ranked(a.place_id, i, s) for i, (s, a) in enumerate(scored, start=1)]
