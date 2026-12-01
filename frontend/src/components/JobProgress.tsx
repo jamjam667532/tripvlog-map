@@ -32,8 +32,8 @@ export function SegmentCells({ segments }: { segments: NonNullable<VideoProgress
 /** 영상 한 줄: 썸네일 + 제목·채널(없으면 "영상 N") + 상태. */
 export function VideoRow({ video, index }: { video: VideoProgress; index: number }) {
   return (
-    <li className="flex items-center gap-3 py-2">
-      <img src={thumbnailUrl(video.videoId)} alt="" loading="lazy" className="h-[45px] w-20 shrink-0 rounded-md bg-stone-200 object-cover" />
+    <li className="flex items-center gap-3 py-2.5">
+      <img src={thumbnailUrl(video.videoId)} alt="" loading="lazy" className="h-[63px] w-28 shrink-0 rounded-lg bg-stone-200 object-cover" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="truncate text-sm text-stone-900">{video.title ?? `영상 ${index + 1}`}</p>
         {video.channelTitle && <p className="truncate text-xs text-stone-600">{video.channelTitle}</p>}

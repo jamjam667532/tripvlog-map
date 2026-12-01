@@ -1,4 +1,5 @@
-import { forwardRef, memo } from "react";
+// 장소 카드. 이 서비스의 근거는 "어느 채널이 영상 몇 분에 들렀나"라서 카드도 영상 썸네일이 주인공이다.
+import { forwardRef, memo, useMemo } from "react";
 
 import {
   CATEGORY_SHORT,
@@ -12,7 +13,7 @@ import {
   thumbnailUrl,
   youtubeLink,
 } from "../format";
-import { SUBSCRIBED_THEME, type RatingAspect, type ResultPlace } from "../types";
+import { SUBSCRIBED_THEME, type EvidenceLink, type RatingAspect, type ResultPlace } from "../types";
 
 interface Props {
   place: ResultPlace;
@@ -25,6 +26,21 @@ interface Props {
 }
 
 const ASPECTS: RatingAspect[] = ["taste", "price", "wait", "service"];
+const MAX_FACES = 4; // 접힌 카드에 겹쳐 보여 줄 채널 썸네일 수
+
+/** 재생 위치 배지용 짧은 표기(썸네일 위). 문장에는 formatVideoPosition("영상 … 지점")을 쓴다. */
+const clock = (sec: number) => formatVideoPosition(sec).replace(/^영상 /, "").replace(/ 지점$/, "");
+
+/** 근거를 영상별로 묶는다(나온 순서 유지). */
+function byVideo(evidence: EvidenceLink[]): { videoId: string; channelId: string; items: EvidenceLink[] }[] {
+  const groups = new Map<string, { videoId: string; channelId: string; items: EvidenceLink[] }>();
+  for (const e of evidence) {
+    const g = groups.get(e.videoId) ?? { videoId: e.videoId, channelId: e.channelId, items: [] };
+    g.items.push(e);
+    groups.set(e.videoId, g);
+  }
+  return [...groups.values()];
+}
 
 const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
   { place, selected, fresh, live, sourceLabel, onSelect },
@@ -33,6 +49,12 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
   const ratings = ASPECTS.map((a) => (place.ratings[a] ? formatRating(a, place.ratings[a]) : null)).filter(
     (x): x is string => x !== null,
   );
+  const videos = useMemo(() => byVideo(place.evidence), [place.evidence]);
+  // 채널마다 영상 하나(같은 채널은 1표)
+  const faces = useMemo(() => {
+    const seen = new Set<string>();
+    return videos.filter((v) => !seen.has(v.channelId) && seen.add(v.channelId));
+  }, [videos]);
   const meta = [CATEGORY_SHORT[place.category], isNamedArea(place.areaGroup) ? place.areaGroup : null].filter(Boolean);
   const detailsId = `place-${place.placeId}`;
 
@@ -40,7 +62,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
     <li
       ref={ref}
       className={`border-l-4 transition-colors ${
-        selected ? "border-accent bg-white" : fresh ? "border-fresh bg-sky-50/60" : "border-transparent hover:bg-white/70"
+        selected ? "border-accent bg-white" : fresh ? "border-fresh bg-sky-50/70" : "border-transparent bg-white hover:bg-stone-50"
       }`}
     >
       <button
@@ -48,23 +70,38 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
         aria-expanded={selected}
         aria-controls={detailsId}
         onClick={() => onSelect(place.placeId)}
-        className="flex w-full items-start gap-3 px-4 py-3.5 text-left"
+        className="flex w-full items-start gap-3 px-4 py-4 text-left"
       >
         <span
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
+          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
             selected ? "bg-accent" : "bg-ink"
           }`}
         >
           {place.rank}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-baseline justify-between gap-2">
-            <span className="font-bold text-ink">{place.name}</span>
+            <span className="text-[17px] leading-snug font-bold text-ink">{place.name}</span>
             <span className="shrink-0 text-xs text-stone-600">{meta.join(" · ")}</span>
           </span>
-          <span className="text-sm font-semibold text-accent-strong">
-            {formatChannelSample(place.channels.visited, place.channels.denominator, live)}
+
+          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="flex shrink-0" aria-hidden="true">
+              {faces.slice(0, MAX_FACES).map((v, i) => (
+                <img
+                  key={v.videoId}
+                  src={thumbnailUrl(v.videoId)}
+                  alt=""
+                  loading="lazy"
+                  className={`h-[27px] w-12 rounded-md bg-stone-200 object-cover ring-2 ring-white ${i ? "-ml-3" : ""}`}
+                />
+              ))}
+            </span>
+            <span className="text-sm leading-tight font-semibold whitespace-nowrap text-accent-strong">
+              {formatChannelSample(place.channels.visited, place.channels.denominator, live)}
+            </span>
           </span>
+
           {(place.themes?.length || place.tags?.length || place.pendingEnrichment) && (
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               {place.themes?.map((t) => (
@@ -84,54 +121,78 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
       </button>
 
       {selected && (
-        <div id={detailsId} className="flex flex-col gap-4 pr-4 pb-4 pl-14 text-sm">
-          <section className="flex flex-col gap-1">
-            <h4 className="text-xs font-semibold text-stone-600">평가</h4>
-            <p className="text-stone-800">
-              {ratings.length ? ratings.join(" · ") : place.pendingEnrichment ? "평가를 분석하고 있어요" : "평가 없음"}
-            </p>
+        <div id={detailsId} className="flex flex-col gap-5 pr-4 pb-5 pl-14 text-sm">
+          <section className="flex flex-col gap-3" aria-label="근거 영상">
+            {videos.map((v) => (
+              <div key={v.videoId} className="flex gap-3">
+                <a
+                  href={youtubeLink(v.videoId, v.items[0].startSec)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`${sourceLabel(v.videoId)} 영상 열기`}
+                  className="group relative h-[72px] w-32 shrink-0 overflow-hidden rounded-lg bg-stone-200"
+                >
+                  <img src={thumbnailUrl(v.videoId)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+                  <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/10 group-hover:bg-black/25">
+                    <svg width="22" height="22" viewBox="0 0 24 24" className="drop-shadow">
+                      <path d="M8 5v14l11-7z" fill="white" />
+                    </svg>
+                  </span>
+                  <span aria-hidden="true" className="absolute right-1 bottom-1 rounded bg-black/75 px-1 text-[11px] font-semibold text-white tabular-nums">
+                    {clock(v.items[0].startSec)}
+                  </span>
+                </a>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <p className="truncate text-xs font-semibold text-stone-800">{sourceLabel(v.videoId)}</p>
+                  <ul className="flex flex-col gap-1.5">
+                    {v.items.map((e) => (
+                      <li key={e.startSec} className="flex flex-col">
+                        <a
+                          href={youtubeLink(e.videoId, e.startSec)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-semibold text-fresh tabular-nums hover:underline"
+                        >
+                          {sourceLabel(e.videoId)} · {formatVideoPosition(e.startSec)} ▶
+                        </a>
+                        <q className="leading-snug text-stone-800">{e.text}</q>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ))}
           </section>
 
-          <section className="flex flex-col gap-1">
-            <h4 className="text-xs font-semibold text-stone-600">방문 시간대 근거</h4>
-            {place.timeEvidence.length ? (
-              <ul className="flex flex-col gap-1">
-                {place.timeEvidence.map((t, i) => (
-                  <li key={i} className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                        t.recommend ? "bg-accent-soft text-accent-strong" : "bg-stone-100 text-stone-700"
-                      }`}
-                    >
-                      {KIND_LABEL[t.kind]}
-                    </span>
-                    <span className="text-stone-800">{formatTimeEvidence(t)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-stone-600">{place.pendingEnrichment ? "분석하고 있어요" : "시간 정보 없음"}</p>
-            )}
-          </section>
-
-          <section className="flex flex-col gap-2">
-            <h4 className="text-xs font-semibold text-stone-600">근거 영상</h4>
-            <ul className="flex flex-col gap-2.5">
-              {place.evidence.map((e) => (
-                <li key={`${e.videoId}-${e.startSec}`}>
-                  <a href={youtubeLink(e.videoId, e.startSec)} target="_blank" rel="noreferrer" className="group flex gap-3">
-                    <img src={thumbnailUrl(e.videoId)} alt="" loading="lazy" className="h-10 w-[72px] shrink-0 rounded bg-stone-200 object-cover" />
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="text-xs font-semibold text-fresh group-hover:underline">
-                        {sourceLabel(e.videoId)} · {formatVideoPosition(e.startSec)} ▶
+          <div className="grid grid-cols-1 gap-4 border-t border-stone-100 pt-4 sm:grid-cols-2">
+            <section className="flex flex-col gap-1">
+              <h4 className="text-xs font-semibold text-stone-600">평가</h4>
+              <p className="text-stone-800">
+                {ratings.length ? ratings.join(" · ") : place.pendingEnrichment ? "평가를 분석하고 있어요" : "평가 없음"}
+              </p>
+            </section>
+            <section className="flex flex-col gap-1">
+              <h4 className="text-xs font-semibold text-stone-600">방문 시간대 근거</h4>
+              {place.timeEvidence.length ? (
+                <ul className="flex flex-col gap-1">
+                  {place.timeEvidence.map((t, i) => (
+                    <li key={i} className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                          t.recommend ? "bg-accent-soft text-accent-strong" : "bg-stone-100 text-stone-700"
+                        }`}
+                      >
+                        {KIND_LABEL[t.kind]}
                       </span>
-                      <q className="text-stone-700">{e.text}</q>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
+                      <span className="text-stone-800">{formatTimeEvidence(t)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-stone-600">{place.pendingEnrichment ? "분석하고 있어요" : "시간 정보 없음"}</p>
+              )}
+            </section>
+          </div>
 
           <a href={googleMapsLink(place.placeId)} target="_blank" rel="noreferrer" className="self-start text-xs font-semibold text-fresh hover:underline">
             Google 지도에서 보기 ↗

@@ -294,7 +294,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto bg-paper/60">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-white">
           {!hasPlaces && result && !live ? (
             <p className="p-6 text-center text-sm text-stone-700">
               영상은 분석했지만 지점을 확정한 장소가 없어요. 다른 도시로 찾아 보세요.
@@ -304,7 +304,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
               <JobProgress job={job} timedOut={timedOut} />
             </div>
           ) : (
-            <ol className="flex flex-col divide-y divide-stone-200/70">
+            <ol className="flex flex-col divide-y divide-stone-100">
               {visible.map((p) => (
                 <PlaceCard
                   key={p.placeId}
