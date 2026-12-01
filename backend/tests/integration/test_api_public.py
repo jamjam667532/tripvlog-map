@@ -11,6 +11,7 @@ from functions.job_api import job_id_for
 from shared.repos import Repos, result_key, with_refs
 from shared.schemas.items import VideoRef
 from shared.schemas.result import JobResult
+from shared.schemas.youtube import VideoMeta
 from shared.settings import Settings
 from tests.fakes import FakeStarter
 from tests.integration.factories import NOW, VERSION
@@ -120,13 +121,33 @@ def test_get_job_with_token_shows_progress(deps: Deps, repos: Repos) -> None:
     repos.jobs.mutate(
         job_id, lambda j: with_refs(j, refs).model_copy(update={"status": "RUNNING"}), NOW
     )
+    # 결정 0008 2-3: 캐시에 있는 영상은 제목·채널 이름이 붙는다(v2는 캐시 없음 → 빠짐)
+    repos.youtube_cache.put_video(
+        VideoMeta(
+            video_id="v1",
+            channel_id="c1",
+            title="오사카 3박4일",
+            channel_title="여행하는 건축가",
+            description="",
+            duration_sec=600,
+            privacy_status="public",
+            published_at=NOW,
+        ),
+        now=int(NOW.timestamp()),
+        ttl_days=25,
+    )
 
     status, body = get(deps, job_id, token)
     assert status == 200
     assert body["status"] == "RUNNING"
     assert body["progress"] == {"total": 2, "analyzed": 1, "failed": 0}
     assert body["videos"] == [
-        {"videoId": "v1", "state": "DONE"},
+        {
+            "videoId": "v1",
+            "state": "DONE",
+            "title": "오사카 3박4일",
+            "channelTitle": "여행하는 건축가",
+        },
         {"videoId": "v2", "state": "ANALYZING"},
     ]
     assert "result" not in body  # 진행 중에는 결과 없음

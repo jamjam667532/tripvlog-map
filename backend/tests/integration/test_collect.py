@@ -19,6 +19,7 @@ def meta(vid: str, ch: str, *, minutes: int = 15, title: str = "오사카 브이
         video_id=vid,
         channel_id=ch,
         title=title,
+        channel_title=f"채널 {ch}",
         description="",
         duration_sec=minutes * 60,
         privacy_status="public",
@@ -319,3 +320,18 @@ def test_guest_job_never_runs_theme_search(repos: Repos, settings: Settings) -> 
     )
     run(JobInput(job_id=job.job_id), deps)
     assert len(youtube.search_calls) == 3
+
+
+def test_old_cache_without_channel_title_is_refetched(repos: Repos, settings: Settings) -> None:
+    """결정 0008 2-3 이전 캐시(채널 이름 없음)는 다시 받아 진행 화면에 채널 이름이 나오게 한다."""
+    now = int(NOW.timestamp())
+    for m in METAS:
+        repos.youtube_cache.put_video(
+            m.model_copy(update={"channel_title": ""}), now=now, ttl_days=25
+        )
+    youtube = FakeYouTube(SEARCH, METAS)
+    job = guest_job()
+    repos.jobs.create(job)
+    run(JobInput(job_id=job.job_id), _deps(repos, settings, youtube))
+    cached = repos.youtube_cache.get_videos([m.video_id for m in METAS], now=now)
+    assert all(c.channel_title for c in cached.values())

@@ -120,7 +120,7 @@ class YouTubeDataApi:
                     "part": "snippet,contentDetails,status",
                     "id": ",".join(chunk),
                     "fields": (
-                        "items(id,snippet(channelId,title,description,publishedAt,tags),"
+                        "items(id,snippet(channelId,channelTitle,title,description,publishedAt,tags),"
                         "contentDetails/duration,status(privacyStatus,embeddable))"
                     ),
                 },
@@ -272,6 +272,7 @@ def _to_meta(item: dict[str, Any]) -> VideoMeta:
             video_id=item["id"],
             channel_id=snippet["channelId"],
             title=snippet.get("title", ""),
+            channel_title=snippet.get("channelTitle", ""),
             description=snippet.get("description", ""),
             duration_sec=parse_duration(item["contentDetails"]["duration"]),
             privacy_status=status["privacyStatus"],

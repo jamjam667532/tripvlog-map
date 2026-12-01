@@ -91,7 +91,7 @@ def get_job(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str, Any]:
     job = _own_job(event, user_id, deps)
     if job is None:
         return not_found()
-    return response(200, job_view(job, deps.repos.blobs))
+    return response(200, job_view(job, deps.repos, deps.clock()))
 
 
 def rerank_job(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str, Any]:
@@ -110,7 +110,7 @@ def rerank_job(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str, Any
         aggregate_fn.Deps(settings=deps.settings, repos=deps.repos, clock=deps.clock),
         deps.clock(),
     )
-    view = job_view(job, deps.repos.blobs)
+    view = job_view(job, deps.repos, deps.clock())
     return response(
         200,
         GetJobResponse(

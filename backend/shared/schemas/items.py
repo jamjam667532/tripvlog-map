@@ -252,6 +252,7 @@ class YoutubeVideoCacheItem(CamelModel):
     sk: Literal["META"] = "META"
     channel_id: ChannelId
     title: str
+    channel_title: str = ""  # 결정 0008 2-3: 진행 화면 영상 카드(25일 캐시, 예전 항목은 빈 값)
     description: str = ""
     duration_sec: NonNegative
     privacy_status: Literal["public", "unlisted", "private"]

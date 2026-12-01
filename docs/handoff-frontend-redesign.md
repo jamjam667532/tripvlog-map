@@ -80,13 +80,16 @@
 {
   "jobId": "uuid", "status": "QUEUED|RUNNING|SUCCEEDED|PARTIAL|FAILED",
   "progress": {"total": 5, "analyzed": 3, "failed": 0},
-  "videos": [{"videoId": "abc", "state": "PENDING|ANALYZING|DONE|FAILED|SKIPPED"}],   // ← 이것뿐(아래 주의)
+  "videos": [{"videoId": "abc", "state": "PENDING|ANALYZING|DONE|FAILED|SKIPPED",
+              "title"?: "오사카 3박4일", "channelTitle"?: "여행하는 건축가"}],   // 제목·채널 이름은 캐시가 있을 때만
   "result": JobResult,            // 없을 수 있음
   "resultStage": "PARTIAL_LIVE|FINAL"   // 진행 중 중간 결과 / 최종
 }
 ```
-**주의:** 실제 백엔드의 `videos[]`에는 `videoId`, `state`만 있다. `types.ts`의 `title`, `channelTitle`, `segments`, `previewNames`,
-`quality`와 장소의 `pendingEnrichment`, `revision`은 **가짜 API에만 있는 제안 필드**다. 실제 화면은 이것들이 없어도 동작해야 한다.
+**주의:** 실제 백엔드의 `videos[]`에는 `videoId`, `state`와 (2026-12-01부터) `title`, `channelTitle`이 있다. 제목·채널 이름은
+YouTube 캐시(25일)에서 붙이므로 **없을 수 있다**. `types.ts`의 `segments`, `previewNames`, `quality`와 장소의 `pendingEnrichment`,
+`revision`은 **가짜 API에만 있는 제안 필드**다. 실제 화면은 이것들이 없어도 동작해야 한다.
+근거(`evidence[].videoId`)의 채널 이름은 `videos[]`에서 같은 `videoId`를 찾아 `channelTitle`을 쓴다.
 썸네일은 `https://i.ytimg.com/vi/{videoId}/mqdefault.jpg`로 만든다.
 
 ### 4.4 `JobResult`와 장소
@@ -144,7 +147,7 @@
 | 지도 옆 좁은 목록, 위에 필터 3줄 | 지도가 화면 대부분, 접을 수 있는 결과 패널(모바일은 아래 시트) |
 | 식당/카페/관광지 탭 + "지역 1~13" 버튼 | 칩 한 줄: 종류(식당·카페·관광) + 태그(#야경 …). "지역 N" 버튼은 없앤다 |
 | 카드에 정보가 다 펼쳐짐 | 카드는 이름·종류·방문 채널 수·태그·관심사, 누르면 근거 영상·평가·시간대 |
-| "채널 A·채널 D" | 채널 이름이 오기 전까지는 영상 썸네일로 구분(7절) |
+| "채널 A·채널 D" | `videos[].channelTitle`로 실제 채널 이름(없으면 썸네일·“영상 N”) |
 | 첫 화면이 세로로 김(취향 패널 + 폼) | 큰 검색창 하나, 스타일·동행은 접히는 "세부 조건", 취향은 별도 "내 취향" 화면 |
 | 관심사 근거에 해시태그 긴 제목 | 해시태그 제거, 한 줄 말줄임 |
 
@@ -156,7 +159,7 @@
 
 | 필요 | 지금 | 화면에서 할 일 |
 | --- | --- | --- |
-| 채널 이름, 영상 제목 | 결과·진행 응답에 없음(채널 ID·영상 ID만) | 썸네일/“영상 1~5”로 구분. 필요하면 백엔드 요청으로 적는다 |
+| 채널 이름, 영상 제목 | **진행 응답 `videos[]`에 있음**(2026-12-01). 결과 JSON에는 없음 | `videos[]`에서 `videoId`로 찾아 쓴다. 없으면 “영상 N” |
 | 지역 이름 | `areaGroup`은 "지역 N"뿐(Google 이름 저장 금지) | 지역 필터를 없애거나 지도 확대로 대체 |
 | 장소 사진·주소·영업시간 | 없음(Google 응답 저장 금지) | 넣지 않는다. 지도 마커 클릭 시 Google 지도 링크(`https://www.google.com/maps/place/?q=place_id:{placeId}`)는 가능 |
 

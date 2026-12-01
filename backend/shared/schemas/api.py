@@ -53,10 +53,12 @@ class Progress(CamelModel):
 
 
 class VideoProgress(CamelModel):
-    """진행 화면의 영상별 상태. 제목·채널명은 결정 0008-2-3으로 추가 예정."""
+    """진행 화면의 영상별 상태. 제목·채널명은 YoutubeCache 그대로(결정 0008 2-3), 없으면 빠진다."""
 
     video_id: VideoId
     state: VideoState
+    title: str | None = None
+    channel_title: str | None = None
 
 
 class GetJobResponse(CamelModel):

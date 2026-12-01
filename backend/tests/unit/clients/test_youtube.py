@@ -22,6 +22,7 @@ def _video(vid: str, duration: str = "PT12M3S", privacy: str = "public") -> dict
         "id": vid,
         "snippet": {
             "channelId": f"ch_{vid}",
+            "channelTitle": "여행 채널",
             "title": "오사카 브이로그",
             "description": "",
             "publishedAt": "2026-05-01T09:00:00Z",
@@ -71,6 +72,7 @@ def test_videos_parses_meta_and_chunks_by_50() -> None:
     assert len(metas) == 60
     assert metas[0].duration_sec == 723
     assert metas[0].channel_id == "ch_v0"
+    assert metas[0].channel_title == "여행 채널"
     assert api.units_used == 2
 
 

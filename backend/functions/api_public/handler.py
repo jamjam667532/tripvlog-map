@@ -98,7 +98,7 @@ def get_job(event: dict[str, Any], deps: Deps) -> dict[str, Any]:
         return not_found()
     if not hmac.compare_digest(hash_token(token), job.guest_access_hash):
         return not_found()
-    return response(200, job_view(job, deps.repos.blobs))
+    return response(200, job_view(job, deps.repos, deps.clock()))
 
 
 ROUTES: dict[str, Callable[[dict[str, Any], Deps], dict[str, Any]]] = {

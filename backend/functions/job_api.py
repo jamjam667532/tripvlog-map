@@ -16,7 +16,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from shared.clients.orchestrator import JobStarter
-from shared.repos import BlobStore, Repos
+from shared.repos import Repos
 from shared.schemas.api import (
     TERMINAL_STATUSES,
     ErrorBody,
@@ -89,8 +89,12 @@ def start_job(
     return None
 
 
-def job_view(job: JobItem, blobs: BlobStore) -> GetJobResponse:
-    """조회 응답. 종료 상태면 최종 결과, 진행 중이면 끝난 영상만으로 만든 중간 결과."""
+def job_view(job: JobItem, repos: Repos, now: datetime) -> GetJobResponse:
+    """조회 응답. 종료 상태면 최종 결과, 진행 중이면 끝난 영상만으로 만든 중간 결과.
+
+    영상 제목·채널 이름은 YoutubeCache(25일)에서 붙인다(결정 0008 2-3). 만료되면 빠진다.
+    """
+    blobs = repos.blobs
     result, stage = None, None
     if job.status in TERMINAL_STATUSES and job.result_s3_key:
         result, stage = blobs.get_model(job.result_s3_key, JobResult), "FINAL"
@@ -101,10 +105,28 @@ def job_view(job: JobItem, blobs: BlobStore) -> GetJobResponse:
         job_id=job.job_id,
         status=job.status,
         progress=job.progress,
-        videos=[VideoProgress(video_id=r.video_id, state=r.state) for r in job.video_refs],
+        videos=_video_progress(job, repos, now),
         result=result,
         result_stage=stage,
     )
+
+
+def _video_progress(job: JobItem, repos: Repos, now: datetime) -> list[VideoProgress]:
+    metas = repos.youtube_cache.get_videos(
+        [r.video_id for r in job.video_refs], now=int(now.timestamp())
+    )
+    out = []
+    for r in job.video_refs:
+        m = metas.get(r.video_id)
+        out.append(
+            VideoProgress(
+                video_id=r.video_id,
+                state=r.state,
+                title=(m.title or None) if m else None,
+                channel_title=(m.channel_title or None) if m else None,
+            )
+        )
+    return out
 
 
 class Unauthorized(Exception):

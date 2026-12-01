@@ -13,6 +13,7 @@ class VideoMeta(BaseModel):
     video_id: VideoId
     channel_id: ChannelId
     title: str
+    channel_title: str = ""  # 진행 화면 영상 카드용(결정 0008 2-3)
     description: str
     duration_sec: int
     privacy_status: Literal["public", "unlisted", "private"]

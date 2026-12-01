@@ -111,7 +111,8 @@ def _search(deps: Deps, query: str, order: SearchOrder, after: datetime, now: in
 def _metas(deps: Deps, video_ids: list[str], now: int) -> dict[str, VideoMeta]:
     cache = deps.repos.youtube_cache
     found = cache.get_videos(video_ids, now=now)
-    missing = [v for v in video_ids if v not in found]
+    # 채널 이름이 비어 있는 예전 캐시(결정 0008 2-3 이전)도 다시 받는다(50개당 1 unit)
+    missing = [v for v in video_ids if v not in found or not found[v].channel_title]
     if missing:
         for meta in deps.youtube.videos(missing):
             cache.put_video(meta, now=now, ttl_days=deps.settings.youtube_cache_ttl_days)
