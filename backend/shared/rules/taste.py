@@ -93,9 +93,13 @@ def style_profile(videos: Iterable[ChannelVideo]) -> dict[Style, float]:
 
 
 def destination_uploads(uploads: Iterable[ChannelVideo], destination: str) -> list[ChannelVideo]:
-    return [
-        v for v in uploads if text_mentions_destination(f"{v.title}\n{v.description}", destination)
-    ]
+    """구독 채널 업로드 중 이 도시 영상. **제목**에 목적지가 있어야 한다.
+
+    채널의 모든 업로드에서 고르므로 설명란까지 보면 "다른 영상: 타이베이 편" 같은 링크 때문에
+    엉뚱한 영상이 걸린다(타이베이 검색에 서울→부산 영상, 2026-12-02). 검색 결과 영상은
+    YouTube가 이미 목적지로 찾은 것이라 설명란까지 본다(selection.mentions_destination).
+    """
+    return [v for v in uploads if text_mentions_destination(v.title, destination)]
 
 
 def personal_first(
