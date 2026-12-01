@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ApiError, type Api } from "../api";
 import type { SignedInUser } from "../googleAuth";
+import { cleanTitle } from "../format";
 import { importKey, meKey } from "../queryKeys";
 import { STYLES, type InterestView, type MeResponse, type YoutubeImportResponse } from "../types";
 
@@ -42,7 +43,7 @@ function importErrorMessage(err: unknown): string {
 
 function Notice() {
   return (
-    <p className="rounded-lg bg-[#F7F5F0] px-3 py-2 text-xs leading-relaxed text-stone-600">
+    <p className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs leading-relaxed text-stone-700">
       관심사를 분석하려고 <b>구독 채널과 좋아요한 영상의 제목·설명</b>을 학교 AI 게이트웨이(AWS Bedrock)로 보냅니다.
       이름·이메일·토큰은 보내지 않아요. 원본 목록은 저장하지 않고, 분석 결과(관심사·채널 ID)만 25일 보관한 뒤 지웁니다.
     </p>
@@ -60,9 +61,9 @@ function InterestRow({
 }) {
   const on = !interest.hidden;
   return (
-    <li className={`flex flex-col gap-1.5 rounded-xl border p-3 ${on ? "border-stone-200 bg-white" : "border-dashed border-stone-300 bg-stone-50"}`}>
+    <li className={`flex flex-col gap-2 border-b border-stone-200 py-4 last:border-b-0 ${on ? "" : "opacity-70"}`}>
       <div className="flex items-center justify-between gap-3">
-        <span className={`font-bold ${on ? "text-[#14213D]" : "text-stone-400 line-through"}`}>{interest.label}</span>
+        <span className={`text-lg font-bold ${on ? "text-ink" : "text-stone-500 line-through"}`}>{interest.label}</span>
         <button
           type="button"
           role="switch"
@@ -70,20 +71,22 @@ function InterestRow({
           aria-label={`${interest.label} 관심사 추천에 반영`}
           disabled={busy}
           onClick={onToggle}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${on ? "bg-[#E2703A]" : "bg-stone-300"}`}
+          className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${on ? "bg-accent" : "bg-stone-400"}`}
         >
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
+          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
         </button>
       </div>
       <div className="flex items-center gap-2" title="근거가 된 채널·영상 수로 정한 비중">
         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-100">
-          <span className="block h-full rounded-full bg-[#14213D]" style={{ width: `${Math.round(interest.weight * 100)}%` }} />
+          <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.round(interest.weight * 100)}%` }} />
         </span>
-        <span className="w-9 text-right text-xs tabular-nums text-stone-500">{Math.round(interest.weight * 100)}%</span>
+        <span className="w-9 text-right text-xs tabular-nums text-stone-600">{Math.round(interest.weight * 100)}%</span>
       </div>
-      <p className="text-xs text-stone-500">테마 검색: {interest.searchTerms.join(", ")}</p>
+      <p className="text-xs text-stone-600">테마 검색: {interest.searchTerms.join(", ")}</p>
       {interest.evidenceTitles.length > 0 && (
-        <p className="text-xs text-stone-500">근거: {interest.evidenceTitles.join(" · ")}</p>
+        <p className="truncate text-xs text-stone-600" title={interest.evidenceTitles.map(cleanTitle).join(" · ")}>
+          근거: {interest.evidenceTitles.map(cleanTitle).join(" · ")}
+        </p>
       )}
     </li>
   );
@@ -143,14 +146,14 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
       type="button"
       onClick={() => onConnect(false)}
       disabled={connecting}
-      className="rounded-xl bg-[#14213D] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#1d2f56] disabled:opacity-60"
+      className="rounded-xl bg-ink px-4 py-2.5 text-sm font-bold text-white transition hover:bg-ink-soft disabled:opacity-60"
     >
       {connecting ? "구독·좋아요를 분석하고 있어요 (최대 30초)…" : label}
     </button>
   );
 
   return (
-    <section aria-label="내 유튜브 취향" className="mx-auto flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
+    <section aria-label="내 유튜브 취향" className="flex w-full flex-col gap-4">
       {me.isPending ? (
         <p className="text-sm text-stone-500">내 취향을 불러오는 중…</p>
       ) : me.isError ? (
@@ -158,7 +161,7 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
       ) : !linked ? (
         <>
           <div>
-            <p className="font-bold text-[#14213D]">
+            <p className="font-bold text-ink">
               {data?.youtubeExpired ? "유튜브를 다시 연결해 주세요" : "유튜브로 내 취향 반영하기"}
             </p>
             <p className="mt-1 text-sm text-stone-600">
@@ -173,7 +176,7 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
       ) : (
         <>
           <div className="flex items-baseline justify-between gap-3">
-            <p className="font-bold text-[#14213D]">이렇게 분석했어요</p>
+            <p className="font-bold text-ink">이렇게 분석했어요</p>
             <span className="text-xs text-stone-500">
               {date(data.syncedAt)} 연결 · {date(data.resyncDueAt)}까지 사용
             </span>
@@ -207,7 +210,7 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
 
           <div className="flex flex-col gap-1 text-sm text-stone-600">
             <p>
-              구독 여행 채널 <b className="text-[#14213D]">{data.travelChannelIds.length}개</b>
+              구독 여행 채널 <b className="text-ink">{data.travelChannelIds.length}개</b>
               {data.travelChannelIds.length ? "의 영상을 먼저 분석하고 순위에 가산해요." : "를 찾지 못했어요."}
             </p>
             {styles.length > 0 && (

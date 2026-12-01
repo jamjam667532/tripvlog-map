@@ -206,6 +206,7 @@ export function osakaDemoResult(jobId: string): JobResult {
         channels: ch(1),
         ratings: { taste: r(1), wait: r(0, 1) },
         timeEvidence: [],
+        tags: ["디저트"],
         evidence: [
           { channelId: CH.e, videoId: "j310ARBk0G4", startSec: 223, text: "테라스에 앉으려면 웨이팅을 해야 했어요." },
           { channelId: CH.e, videoId: "j310ARBk0G4", startSec: 227, text: "괜히 허전해서 치즈케이크 하나 시켰는데 아주 잘한 선택... ㅎㅎ" },

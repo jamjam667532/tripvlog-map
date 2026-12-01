@@ -55,9 +55,38 @@ describe("ResultView 진행 중 결과", () => {
     expect(screen.getByText("완료")).toBeInTheDocument();
   });
 
-  it("분류 탭으로 카페만 본다", () => {
+  it("종류 칩으로 카페만 본다", () => {
     render(<ResultView result={osakaDemoResult("j")} stage={undefined} videos={[]} demo={false} onReset={() => {}} />);
-    fireEvent.click(screen.getByRole("tab", { name: "카페" }));
+    fireEvent.click(screen.getByRole("button", { name: /^카페 \d+$/ }));
     expect(names().every((n) => /커피|아일랜드/.test(n))).toBe(true);
+  });
+
+  it("태그 칩과 이름 있는 동네로 거른다", () => {
+    render(<ResultView result={osakaDemoResult("j")} stage={undefined} videos={[]} demo={false} onReset={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "#디저트" }));
+    expect(names()).toEqual(["모토커피 · 기타하마"]);
+    fireEvent.click(screen.getByRole("button", { name: "#디저트" }));
+
+    fireEvent.change(screen.getByLabelText("동네"), { target: { value: "신세카이" } });
+    expect(names()).toEqual(["야에카츠 · 신세카이"]);
+  });
+
+  it("근거 영상은 채널 이름으로, 없으면 '영상 N'으로 표시한다", () => {
+    const result = osakaDemoResult("j");
+    const videos = [
+      { videoId: "vghwtv344yI", state: "DONE" as const, channelTitle: "먹방 채널" },
+      { videoId: "j310ARBk0G4", state: "DONE" as const },
+    ];
+    render(<ResultView result={result} stage={undefined} videos={videos} demo={false} onReset={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /겟토타니마치/ }));
+    expect(screen.getAllByRole("link", { name: /^먹방 채널 · 영상 \d+:\d+ 지점/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: /큐슈라멘/ }));
+    expect(screen.getAllByRole("link", { name: /^영상 2 · 영상 \d+:\d+ 지점/ }).length).toBeGreaterThan(0);
+  });
+
+  it("끝났는데 확정 장소가 없으면 없다고 보여 준다", () => {
+    const empty = { ...osakaDemoResult("j"), places: [] };
+    render(<ResultView result={empty} stage="FINAL" videos={[]} demo={false} onReset={() => {}} />);
+    expect(screen.getByText(/지점을 확정한 장소가 없어요/)).toBeInTheDocument();
   });
 });

@@ -48,6 +48,12 @@ export interface CreateJobRequest {
   companion: Companion | null;
 }
 
+/** POST /jobs/{jobId}/rerank 본문. 순위만 다시 계산하고 저장하지 않는다. */
+export interface RerankRequest {
+  styles: Style[];
+  companion: Companion | null;
+}
+
 export interface CreateJobResponse {
   jobId: string;
   guestAccessToken?: string; // 게스트(/public/jobs) 응답에만 있다. 로그인 작업은 ID 토큰으로 조회

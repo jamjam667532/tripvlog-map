@@ -6,7 +6,7 @@
 //   30    1차 결과(PARTIAL_LIVE). 영상 1·2는 FULL, 3~5는 미리보기 → 그 장소는 "평가 보강 중"
 //   60    영상 3·4 보강, 120 영상 5 보강
 //   150   FINAL (순위 확정)
-import type { Api } from "../api";
+import { ApiError, type Api } from "../api";
 import { fakeIdToken } from "../googleAuth";
 import {
   SUBSCRIBED_THEME,
@@ -15,6 +15,7 @@ import {
   type JobResult,
   type MeResponse,
   type ResultPlace,
+  type Style,
   type UserPreferences,
   type VideoProgress,
   type VideoQuality,
@@ -104,6 +105,19 @@ function withThemes(result: JobResult, interests: InterestView[]): JobResult {
   };
 }
 
+// 시연용 순위 다시 매기기: 고른 스타일에 맞는 장소(분류·태그)를 앞으로. 실제 규칙은 백엔드 rules/ranking.py
+const STYLE_CATEGORY: Partial<Record<Style, ResultPlace["category"]>> = {
+  맛집: "RESTAURANT",
+  "카페·포토스팟": "CAFE",
+  "관광·역사": "ATTRACTION",
+};
+function rerankDemo(result: JobResult, styles: Style[]): JobResult {
+  const fits = (p: ResultPlace) =>
+    styles.some((s) => STYLE_CATEGORY[s] === p.category || (p.tags ?? []).includes(s));
+  const sorted = [...result.places].sort((a, b) => Number(fits(b)) - Number(fits(a)) || a.rank - b.rank);
+  return { ...result, places: sorted.map((p, i) => ({ ...p, rank: i + 1 })) };
+}
+
 /** 단계적 가짜 API. now·secondMs는 테스트에서 바꾼다. */
 export function createMockApi({ secondMs = 250, now = () => Date.now() } = {}): Api {
   const jobs = new Map<string, { at: number; user: boolean }>();
@@ -169,6 +183,11 @@ export function createMockApi({ secondMs = 250, now = () => Date.now() } = {}): 
     async disconnectYoutube() {
       linkedAt = null;
       return me();
+    },
+    async rerank(jobId, idToken, req): Promise<GetJobResponse> {
+      const job = await this.getJob(jobId, { idToken });
+      if (!job.result || job.resultStage !== "FINAL") throw new ApiError(409, "NOT_FINISHED", "job is not finished");
+      return { ...job, result: rerankDemo(job.result, req.styles) };
     },
     async getJob(jobId): Promise<GetJobResponse> {
       // 새로고침으로 메모리가 비면 끝난 작업으로 본다

@@ -10,6 +10,7 @@ import type {
   CreateJobResponse,
   GetJobResponse,
   MeResponse,
+  RerankRequest,
   UserPreferences,
   YoutubeImportResponse,
 } from "./types";
@@ -24,6 +25,8 @@ export interface Api {
   /** idToken이 있으면 로그인 작업(POST /jobs), 없으면 게스트 작업(POST /public/jobs). */
   createJob(req: CreateJobRequest, idToken?: string): Promise<CreateJobResponse>;
   getJob(jobId: string, access: JobAccess): Promise<GetJobResponse>;
+  /** 로그인 작업의 순위만 다시 계산한다(저장 안 함, AI 호출 없음). 끝나지 않은 작업은 409 NOT_FINISHED. */
+  rerank(jobId: string, idToken: string, req: RerankRequest): Promise<GetJobResponse>;
   getMe(idToken: string): Promise<MeResponse>;
   updatePreferences(idToken: string, prefs: UserPreferences): Promise<MeResponse>;
   /** googleAccessToken은 이 요청에만 쓰고 버린다(확정 결정 3). */
@@ -85,6 +88,13 @@ export function createHttpApi(base: string): Api {
       return "idToken" in access
         ? call<GetJobResponse>(`/jobs/${id}`, { headers: bearer(access.idToken) })
         : call<GetJobResponse>(`/public/jobs/${id}`, { headers: { "X-Guest-Access-Token": access.guestAccessToken } });
+    },
+    rerank(jobId, idToken, req) {
+      return call<GetJobResponse>(`/jobs/${encodeURIComponent(jobId)}/rerank`, {
+        method: "POST",
+        headers: { ...json, ...bearer(idToken) },
+        body: JSON.stringify(req),
+      });
     },
     getMe(idToken) {
       return call<MeResponse>("/me/preferences", { headers: bearer(idToken) });
