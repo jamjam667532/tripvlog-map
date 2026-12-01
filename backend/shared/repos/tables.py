@@ -87,8 +87,12 @@ def table_definitions(s: Settings) -> list[dict[str, Any]]:
 TTL_TABLES = ("youtube_cache_table", "coord_cache_table")
 
 
-def create_tables(client: "DynamoDBClient", s: Settings) -> list[str]:
-    """없는 테이블만 만든다. 만든 테이블 이름을 돌려준다."""
+def create_tables(client: "DynamoDBClient", s: Settings, *, enable_ttl: bool = True) -> list[str]:
+    """없는 테이블만 만든다. 만든 테이블 이름을 돌려준다.
+
+    enable_ttl=False: 테스트용. 테스트는 시각을 과거로 고정하므로, DynamoDB Local의 TTL이
+    실제 시계로 항목을 지우면 결과가 흔들린다(2026-12-01 CI).
+    """
     existing = set(client.list_tables().get("TableNames", []))
     created = []
     for definition in table_definitions(s):
@@ -98,7 +102,7 @@ def create_tables(client: "DynamoDBClient", s: Settings) -> list[str]:
         client.create_table(**definition)
         client.get_waiter("table_exists").wait(TableName=name)
         created.append(name)
-    for attr in TTL_TABLES:
+    for attr in TTL_TABLES if enable_ttl else ():
         name = getattr(s, attr)
         try:
             client.update_time_to_live(

@@ -65,7 +65,9 @@ def aws(aws_env: None, settings: Settings) -> Iterator[tuple[Any, Any]]:
         resource = boto3.resource("dynamodb", **ddb_kwargs)
         s3 = boto3.client("s3", region_name=REGION)
         s3.create_bucket(Bucket=settings.bucket)
-        create_tables(client, settings)
+        # 테스트 시각(NOW)은 과거로 고정돼 있다. TTL을 켜면 DynamoDB Local이 실제 시계로
+        # 만료 항목을 틈틈이 지워 결과가 흔들린다(11/9 이후 CI가 가끔 실패, 2026-12-01)
+        create_tables(client, settings, enable_ttl=False)
         try:
             yield resource, s3
         finally:
