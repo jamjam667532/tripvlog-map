@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -113,34 +113,52 @@ describe("ResultView 진행 중 결과", () => {
     expect(screen.getByText(/지점을 확정한 장소가 없어요/)).toBeInTheDocument();
   });
 
-  it("기다리는 동안 분석 중인 줄만 움직이고, 끝나면 기다리는 화면이 남지 않는다", () => {
-    const videos = [
-      { videoId: "a", state: "DONE" as const },
-      { videoId: "b", state: "ANALYZING" as const },
-      { videoId: "c", state: "PENDING" as const },
-    ];
-    const strips = () =>
-      [...document.querySelectorAll<HTMLElement>(".film-strip")].map((e) => e.style.animationPlayState);
-    const view = (p: Partial<Parameters<typeof ResultView>[0]>) => (
-      <ResultView result={null} stage={undefined} videos={videos} demo={false} onReset={() => {}} {...p} />
+  it("분석 중인 영상의 띠만 움직이고 탭 제목에 실제 진행을 적는다", () => {
+    const job = {
+      jobId: "j",
+      status: "RUNNING" as const,
+      progress: { total: 3, analyzed: 1, failed: 0 },
+      videos: [
+        { videoId: "a", state: "DONE" as const },
+        { videoId: "b", state: "ANALYZING" as const },
+        { videoId: "c", state: "PENDING" as const },
+      ],
+      result: null,
+    };
+    const strips = () => [...document.querySelectorAll<HTMLElement>(".film-strip")].map((e) => e.style.animationPlayState);
+    const view = (timedOut: boolean) => (
+      <ResultView result={null} stage={undefined} videos={job.videos} job={job} timedOut={timedOut} demo={false} onReset={() => {}} />
     );
-    const { rerender, unmount } = render(view({}), { wrapper });
+    const { rerender, unmount } = render(view(false), { wrapper });
     expect(strips()).toEqual(["paused", "running", "paused"]);
     expect(document.title).toContain("1/3편 분석");
-
-    rerender(view({ timedOut: true }));
+    rerender(view(true));
     expect(strips()).not.toContain("running");
-
-    rerender(view({ result: osakaDemoResult("j"), stage: "PARTIAL_LIVE" }));
-    expect(strips()).not.toContain("running");
-    fireEvent.transitionEnd(screen.getByTestId("waiting-stage"));
-    expect(screen.queryByTestId("waiting-stage")).toBeNull();
-    expect(document.title).toContain("장소");
     unmount();
-    expect(document.title).not.toContain("장소");
+    expect(document.title).not.toContain("편 분석");
+  });
 
-    // 확정 장소 없이 끝난 경우·저장된 결과는 처음부터 띄우지 않는다
-    render(view({ result: { ...osakaDemoResult("j"), places: [] }, stage: "FINAL" }), { wrapper });
-    expect(screen.queryByTestId("waiting-stage")).toBeNull();
+  it("기다리던 화면에서는 장소가 순서대로 하나씩 나오고, 저장된 결과는 바로 전부 나온다", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      const full = osakaDemoResult("j");
+      const result = { ...full, places: full.places.slice(0, 3) };
+      const props = { stage: "PARTIAL_LIVE" as const, videos: [], demo: true, onReset: () => {} };
+      const { rerender, unmount } = render(<ResultView {...props} result={null} />, { wrapper });
+      rerender(<ResultView {...props} result={result} />);
+      act(() => vi.advanceTimersByTime(0));
+      expect(names()).toEqual([result.places[0].name]);
+      act(() => vi.advanceTimersByTime(1400));
+      expect(names()).toHaveLength(2);
+      act(() => vi.advanceTimersByTime(450));
+      expect(names()).toEqual(result.places.map((p) => p.name));
+      unmount();
+      render(<ResultView {...props} result={result} />, { wrapper });
+      expect(names()).toHaveLength(3);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });
