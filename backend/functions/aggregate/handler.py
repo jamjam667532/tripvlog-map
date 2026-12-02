@@ -56,7 +56,7 @@ from shared.schemas.common import Category
 from shared.schemas.events import AggregateInput, AggregateOutput, ReplaceOutput, VideoTask
 from shared.schemas.highlight import VideoHighlight, VideoHighlights
 from shared.schemas.interpretation import InterpretationResult, link_to_observation
-from shared.schemas.items import JobItem, PlaceEvidenceItem, VideoRef
+from shared.schemas.items import JobItem, PlaceEvidenceItem, VideoAnalysisItem, VideoRef
 from shared.schemas.match import MatchSummary
 from shared.schemas.observation import ObservationResult
 from shared.schemas.result import EvidenceLink, Highlight, JobResult, ResultPlace, UnconfirmedPlace
@@ -167,17 +167,21 @@ def _finish_pending(job: JobItem) -> JobItem:
 # ---------- 한 줄 평 (결정 0015) ----------
 
 
-def _highlight_key(ref: VideoRef) -> str:
-    return highlight_key(ref.video_id, ref.analysis_version, HIGHLIGHT_VERSION)
+def _highlight_key(ref: VideoRef, item: VideoAnalysisItem) -> str:
+    at = int(item.analyzed_at.timestamp()) if item.analyzed_at else 0
+    return highlight_key(ref.video_id, ref.analysis_version, HIGHLIGHT_VERSION, at)
 
 
 def _make_highlights(ref: VideoRef, deps: Deps, highlighter: Highlighter) -> None:
     repos = deps.repos
     try:
-        if repos.blobs.find_model(_highlight_key(ref), VideoHighlights) is not None:
-            return
         item = repos.video_analysis.get(ref.video_id, ref.analysis_version)
-        if item is None or item.observation_s3_key is None or item.interpretation_s3_key is None:
+        if item is None or item.status != "DONE":
+            return
+        if item.observation_s3_key is None or item.interpretation_s3_key is None:
+            return
+        key = _highlight_key(ref, item)
+        if repos.blobs.find_model(key, VideoHighlights) is not None:
             return
         observation = repos.blobs.get_model(item.observation_s3_key, ObservationResult)
         interpretation = link_to_observation(
@@ -185,9 +189,7 @@ def _make_highlights(ref: VideoRef, deps: Deps, highlighter: Highlighter) -> Non
         )
         tasks = highlight_tasks(interpretation, observation)
         items = accept_highlights(tasks, highlighter.propose(tasks)) if tasks else []
-        repos.blobs.put_model(
-            _highlight_key(ref), VideoHighlights(video_id=ref.video_id, items=items)
-        )
+        repos.blobs.put_model(key, VideoHighlights(video_id=ref.video_id, items=items))
     except Exception as e:  # 부가 기능이라 어떤 실패도 집계를 막지 않는다. 발화는 남기지 않는다
         logger.warning("highlight skipped video=%s error=%s", ref.video_id, type(e).__name__)
 
@@ -209,7 +211,10 @@ def _stored_highlights(refs: Sequence[VideoRef], deps: Deps) -> dict[str, list[V
     out: dict[str, list[VideoHighlight]] = {}
     for ref in refs:
         try:
-            found = deps.repos.blobs.find_model(_highlight_key(ref), VideoHighlights)
+            item = deps.repos.video_analysis.get(ref.video_id, ref.analysis_version)
+            if item is None or item.status != "DONE":
+                continue
+            found = deps.repos.blobs.find_model(_highlight_key(ref, item), VideoHighlights)
         except ClientError as e:
             code = e.response.get("Error", {}).get("Code", "")
             logger.warning("highlight read failed video=%s code=%s", ref.video_id, code)

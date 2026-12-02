@@ -32,6 +32,10 @@ class Clue(AIModel):
 class ObservationResult(AIModel):
     video_id: VideoId
     clues: list[Clue]
+    # 끝내 보지 못한 구간(초). 다음에 그 구간만 다시 본다(결정 0016). 예전 코드는 이 값들을 무시한다
+    missing_segments: list[tuple[int, int]] = Field(default_factory=list)
+    fill_attempts: Annotated[int, Field(ge=0)] = 0
+    tried_at: Annotated[int, Field(ge=0)] = 0  # 마지막으로 시도한 시각(epoch 초)
 
 
 # --- Gemini가 실제로 쓰는 출력 형식 (결정 0006-1) ---

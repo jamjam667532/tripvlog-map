@@ -17,7 +17,7 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -102,11 +102,13 @@ class ThrottledObserver:
         self._inner = inner
         self._gate = threading.Semaphore(max_concurrent)
 
-    def observe(self, video_id: str) -> Observation:
+    def observe(
+        self, video_id: str, bounds: Sequence[tuple[int, int]] | None = None
+    ) -> Observation:
         for delay in (*self.RETRY_DELAYS, None):
             try:
                 with self._gate:
-                    return self._inner.observe(video_id)
+                    return self._inner.observe(video_id, bounds)
             except ExternalApiError as e:
                 if e.status not in (429, 503) or delay is None:
                     raise

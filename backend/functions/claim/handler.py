@@ -2,6 +2,7 @@
 
 action=claim (기본)
   VideoAnalysis 조건부 선점 → ANALYZE(분석 진행) / REUSE(이미 DONE, 분석 생략)
+  (DONE이어도 빠진 구간이 있으면 다시 열어 ANALYZE. 관찰은 그 구간만 다시 본다, 결정 0016)
   / WAIT(다른 작업이 분석 중).
   WAIT이면 Step Functions가 30초 기다린 뒤 다시 부른다. MAX_CLAIM_WAITS번을 넘으면 실패.
 action=fail
@@ -9,16 +10,23 @@ action=fail
   FAILED로 바꾼다.
 """
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 
-from shared.repos import Repos, with_ref_state
+from botocore.exceptions import ClientError
+
+from shared.repos import Repos, observation_key, with_ref_state
+from shared.rules.observation_fill import should_fill
 from shared.schemas.api import VideoState
 from shared.schemas.events import ClaimInput, ClaimOutput, FailInput, FailOutput
+from shared.schemas.observation import ObservationResult
 from shared.settings import Settings
+
+logger = logging.getLogger(__name__)
 
 ERROR_CODE_MAX = 64
 
@@ -34,6 +42,17 @@ class Deps:
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
 
 
+def _has_gap(event: ClaimInput, deps: Deps, now: int) -> bool:
+    """저장된 관찰에 다시 볼 빠진 구간이 있는가(결정 0016). 읽지 못하면 그대로 재사용한다."""
+    key = observation_key(event.video_id, event.analysis_version, deps.settings)
+    try:
+        obs = deps.repos.blobs.find_model(key, ObservationResult)
+    except ClientError:
+        logger.warning("observation read failed: video=%s", event.video_id)
+        return False
+    return obs is not None and should_fill(obs, now)
+
+
 def claim(event: ClaimInput, deps: Deps) -> ClaimOutput:
     s = deps.settings
     now = deps.clock()
@@ -45,6 +64,15 @@ def claim(event: ClaimInput, deps: Deps) -> ClaimOutput:
         now=int(now.timestamp()),
         lease_sec=s.lease_sec,
     )
+    if decision == "REUSE" and _has_gap(event, deps, int(now.timestamp())):
+        opened = deps.repos.video_analysis.reopen(
+            event.video_id,
+            event.analysis_version,
+            job_id=str(event.job_id),
+            now=int(now.timestamp()),
+            lease_sec=s.lease_sec,
+        )
+        decision = "ANALYZE" if opened else "WAIT"  # 못 열었으면 다른 작업이 채우는 중이다
     if decision == "WAIT":
         if event.wait_count >= s.max_claim_waits:
             raise ClaimWaitTimeout(event.video_id)

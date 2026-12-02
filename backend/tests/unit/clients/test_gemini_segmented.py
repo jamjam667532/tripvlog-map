@@ -271,3 +271,16 @@ def test_slow_recovery_is_cut_and_keeps_finished_segments() -> None:
         finally:
             release.set()
     assert len(obs.result.clues) == 16
+
+
+def test_missing_segments_are_reported_and_can_be_seen_alone() -> None:
+    def reply(model: str, start: int, n: int) -> tuple[Any, int]:
+        return (_busy(), 0) if start == 190 else (_wire(start, 8), 4000)
+
+    got = _observer(FakeModels(reply)).observe("vid").result
+    assert got.missing_segments == [(190, 380)]
+
+    models = FakeModels(lambda m, s, n: (_wire(s, 8), 4000))
+    fill = _observer(models).observe("vid", got.missing_segments).result
+    assert [s for _, s in models.calls] == [190]  # 그 구간만 부른다
+    assert fill.missing_segments == [] and len(fill.clues) == 8
