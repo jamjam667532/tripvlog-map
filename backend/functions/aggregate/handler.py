@@ -42,7 +42,12 @@ from shared.rules.area import (
     near_destination,
 )
 from shared.rules.evidence import choose_display_name
-from shared.rules.highlight import accept_highlights, choose_highlight, highlight_tasks
+from shared.rules.highlight import (
+    accept_highlights,
+    choose_highlight,
+    highlight_tasks,
+    is_area_like,
+)
 from shared.rules.interests import place_theme_boosts
 from shared.rules.ranking import is_everyday_store, rank_places
 from shared.rules.replacement import choose_replacement
@@ -313,11 +318,16 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
     )
     by_id = {a.place_id: a for a in aggregates}
     highlights = _stored_highlights(done, deps)
+    unconfirmed = _unconfirmed([s for _, s in summaries])
+    all_names = {pid: [n for _, n in named] for pid, named in names_by_place.items()}
+    loose_names = [n for u in unconfirmed for n in u.names]
 
     places: list[ResultPlace] = []
     for rank, r in enumerate(pinned, start=1):
         agg = by_id[r.place_id]
         name = display[r.place_id]
+        others = [n for pid, ns in all_names.items() if pid != r.place_id for n in ns]
+        area_like = is_area_like(name, categories.get(r.place_id, "OTHER"), [*others, *loose_names])
         places.append(
             ResultPlace(
                 place_id=r.place_id,
@@ -340,7 +350,7 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
                     )
                     for e in agg.evidence
                 ],
-                highlight=_place_highlight(agg, highlights),
+                highlight=None if area_like else _place_highlight(agg, highlights),
                 themes=themes.get(r.place_id, []),
                 tags=sorted(agg.tags),
             )
@@ -352,7 +362,7 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
         analyzed_channels=len(successful_channels(refs)),
         failed_videos=sum(r.state == "FAILED" for r in refs),
         places=places,
-        unconfirmed=_unconfirmed([s for _, s in summaries]),
+        unconfirmed=unconfirmed,
     )
 
 

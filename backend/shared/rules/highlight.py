@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from shared.rules.aggregation import PlaceAggregate
 from shared.rules.evidence import evidence_span
-from shared.schemas.common import Ratings
+from shared.schemas.common import Category, Ratings
 from shared.schemas.highlight import HighlightProposal, HighlightTask, VideoHighlight
 from shared.schemas.interpretation import InterpretationResult
 from shared.schemas.items import PlaceEvidenceItem
@@ -125,6 +125,27 @@ def accept_highlights(
             text=text,
         )
     return list(out.values())
+
+
+def is_area_like(name: str, category: Category, other_names: Iterable[str]) -> bool:
+    """거리·동네처럼 넓은 관광지인가: 다른 장소 이름에 동네 표기로 쓰인다("돈키호테 · 도톤보리점").
+
+    그 안의 가게 이야기가 동네의 평처럼 보여 한 줄 평을 붙이지 않는다(도톤보리에 빵 이야기).
+    "도톤보리 글리코상"처럼 구체적인 곳은 다른 이름 안에 통째로 나오지 않아 남는다.
+    """
+    own = words(name)
+    if category != "ATTRACTION" or not own:
+        return False
+    n = len(own)
+    for other in other_names:
+        full = words(other)
+        for i in range(len(full) - n + 1):
+            part = full[i : i + n]
+            # 마지막 낱말에는 지점 표기("도톤보리점")를 허용한다
+            same = part[:-1] == own[:-1] and part[-1] in (own[-1], own[-1] + "점")
+            if same and len(full) > n:
+                return True
+    return False
 
 
 def _direction(ratings: Ratings) -> str:
