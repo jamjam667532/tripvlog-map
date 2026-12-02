@@ -85,13 +85,15 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
 
   // 새 응답이 오면 보던 순서를 지키면서 반영한다(렌더 중 파생 상태 갱신). 순위를 다시 받으면 그 순서로.
   const version = rerank?.version ?? 0;
-  // 결과 전(진행 중)은 진행 중 결과로 본다: 그래야 최종 결과가 왔을 때 한 번 순위대로 정렬된다
+  // 결과 전(진행 중)은 진행 중 결과로 본다: 그래야 최종 결과가 왔을 때 한 번 순위대로 정렬된다.
+  // (결과가 없을 때 비어 있는 stage를 최종으로 읽으면 그 한 번을 미리 써 버린다)
+  const liveStage = result ? stage : "PARTIAL_LIVE";
   const [live$, setLive] = useState<{ s: LiveState; version: number }>(() => ({
-    s: initLive(places, result ? stage : "PARTIAL_LIVE"),
+    s: initLive(places, liveStage),
     version,
   }));
-  if (needsAdvance(live$.s, places, stage) || live$.version !== version) {
-    const advanced = needsAdvance(live$.s, places, stage) ? advanceLive(live$.s, places, stage) : live$.s;
+  if (needsAdvance(live$.s, places, liveStage) || live$.version !== version) {
+    const advanced = needsAdvance(live$.s, places, liveStage) ? advanceLive(live$.s, places, liveStage) : live$.s;
     setLive({ s: live$.version !== version ? sortByRank(advanced) : advanced, version });
   }
   const state = live$.s;
@@ -236,7 +238,12 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
 
           {hasPlaces && (
             <>
-              <div role="group" aria-label="장소 거르기" className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none]">
+              {/* 데스크톱은 줄바꿈으로 칩을 모두 보이고, 모바일은 가로 스크롤 + 오른쪽 흐림으로 뒤에 더 있음을 알린다 */}
+              <div
+                role="group"
+                aria-label="장소 거르기"
+                className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-0.5 [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:[mask-image:none]"
+              >
                 <button type="button" aria-pressed={!kind && !tag} className={chipClass(!kind && !tag)} onClick={() => { setKind(null); setTag(null); }}>
                   전체 {places.length}
                 </button>

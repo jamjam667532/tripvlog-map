@@ -62,6 +62,22 @@ describe("ResultView 진행 중 결과", () => {
     expect(screen.getByText("완료")).toBeInTheDocument();
   });
 
+  it("진행 화면에서 시작해 1위가 늦게 들어와도 최종 결과에서 순위대로 정렬한다", () => {
+    const full = osakaDemoResult("j");
+    // 결과 전: 진행 화면(result 없음, stage 없음)
+    const { rerender } = render(<ResultView result={null} stage={undefined} videos={[]} demo={false} onReset={() => {}} />, {
+      wrapper,
+    });
+    // 첫 중간 결과에는 1위가 없다
+    const partial: JobResult = { ...full, places: full.places.slice(1, 4) };
+    rerender(<ResultView result={partial} stage="PARTIAL_LIVE" videos={[]} demo={false} onReset={() => {}} />);
+    expect(names()[0]).toBe(full.places[1].name);
+    // 최종 결과에서 1위가 들어오면 한 번 순위대로
+    const final: JobResult = { ...full, places: full.places.slice(0, 4) };
+    rerender(<ResultView result={final} stage="FINAL" videos={[]} demo={false} onReset={() => {}} />);
+    expect(names()[0]).toBe(full.places[0].name);
+  });
+
   it("종류 칩으로 카페만 본다", () => {
     render(<ResultView result={osakaDemoResult("j")} stage={undefined} videos={[]} demo={false} onReset={() => {}} />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: /^카페 \d+$/ }));
