@@ -59,6 +59,15 @@ class EvidenceLink(CamelModel):
         return data
 
 
+class Highlight(CamelModel):
+    """카드 한 줄 평(결정 0015). 영상 속 말을 지우기만 해서 줄인 것. 재생 위치로 확인한다."""
+
+    text: Annotated[str, Field(min_length=1, max_length=60)]
+    channel_id: ChannelId
+    video_id: VideoId
+    start_sec: NonNegative
+
+
 class ResultPlace(CamelModel):
     place_id: NonEmptyStr
     # 영상 기반 표기(예: "이치란 · 도톤보리"). Google 이름은 저장하지 않는다(결정 0002-4)
@@ -74,6 +83,7 @@ class ResultPlace(CamelModel):
     time_evidence: list[TimeEvidenceSummary] = Field(default_factory=list)
     evidence: list[EvidenceLink] = Field(default_factory=list)
     themes: list[str] = Field(default_factory=list)  # 결정 0011: 이 장소를 찾게 한 관심사 이름
+    highlight: Highlight | None = None
     tags: list[PlaceTag] = Field(
         default_factory=list
     )  # 영상 근거로 붙은 장소 태그(시장, 야경, 커플 …)

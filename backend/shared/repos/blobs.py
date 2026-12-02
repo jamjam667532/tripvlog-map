@@ -20,6 +20,11 @@ def analysis_key(video_id: str, version: str, part: AnalysisPart) -> str:
     return f"analysis/{video_id}/{version}/{part}.json"
 
 
+def highlight_key(video_id: str, version: str, highlight_version: str) -> str:
+    """카드 한 줄 평(결정 0015). 해석 버전과 한 줄 평 버전을 함께 건다."""
+    return f"analysis/{video_id}/{version}/highlight-{highlight_version}.json"
+
+
 def result_key(job_id: str) -> str:
     return f"results/{job_id}/result.json"
 

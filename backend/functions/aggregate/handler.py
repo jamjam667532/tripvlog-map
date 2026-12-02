@@ -9,10 +9,15 @@ action=aggregate (기본)
 action=snapshot
   같은 집계를 지금까지 끝난(DONE) 영상만으로 만들어 results/{jobId}/live.json에 쓴다.
   상태·진행 중 영상은 건드리지 않는다. 분모는 끝난 영상의 채널뿐이다("지금까지 분석한 N개 채널").
+
+한 줄 평(결정 0015): 최종 집계에서 아직 없는 영상만 Bedrock으로 만들어 S3에 두고 다시 쓴다.
+실패해도 집계는 계속한다(그 영상의 한 줄 평만 빠진다). 중간 결과와 rerank는 저장된 것만 읽는다.
 """
 
+import logging
 from collections import defaultdict
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -20,8 +25,16 @@ from typing import Any
 
 from botocore.exceptions import ClientError
 
-from shared.repos import Repos, analysis_key, live_result_key, result_key, with_refs
-from shared.rules.aggregation import aggregate_places, job_status, successful_channels
+from shared.clients.bedrock import GatewayChat
+from shared.clients.highlight import HIGHLIGHT_VERSION, GatewayHighlighter, Highlighter
+from shared.clients.secrets import SECRET_LLM_API_KEY, SECRET_LLM_BASE_URL, get_secret
+from shared.repos import Repos, analysis_key, highlight_key, live_result_key, result_key, with_refs
+from shared.rules.aggregation import (
+    PlaceAggregate,
+    aggregate_places,
+    job_status,
+    successful_channels,
+)
 from shared.rules.area import (
     area_groups,
     destination_key,
@@ -29,16 +42,26 @@ from shared.rules.area import (
     near_destination,
 )
 from shared.rules.evidence import choose_display_name
+from shared.rules.highlight import accept_highlights, choose_highlight, highlight_tasks
 from shared.rules.interests import place_theme_boosts
 from shared.rules.ranking import is_everyday_store, rank_places
 from shared.rules.replacement import choose_replacement
 from shared.rules.taste import profile_of
 from shared.schemas.common import Category
 from shared.schemas.events import AggregateInput, AggregateOutput, ReplaceOutput, VideoTask
+from shared.schemas.highlight import VideoHighlight, VideoHighlights
+from shared.schemas.interpretation import InterpretationResult, link_to_observation
 from shared.schemas.items import JobItem, PlaceEvidenceItem, VideoRef
 from shared.schemas.match import MatchSummary
-from shared.schemas.result import EvidenceLink, JobResult, ResultPlace, UnconfirmedPlace
+from shared.schemas.observation import ObservationResult
+from shared.schemas.result import EvidenceLink, Highlight, JobResult, ResultPlace, UnconfirmedPlace
 from shared.settings import Settings
+
+logger = logging.getLogger(__name__)
+
+HIGHLIGHT_TIMEOUT_SEC = 25.0  # 호출 하나
+# 모든 영상 합쳐 기다리는 시간. 재시도가 겹치면 호출만으로 Lambda 제한(120초)을 넘을 수 있다
+HIGHLIGHT_DEADLINE_SEC = 40.0
 
 
 @dataclass(frozen=True)
@@ -46,6 +69,7 @@ class Deps:
     settings: Settings
     repos: Repos
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    highlighter: Highlighter | None = None  # 없으면 저장된 한 줄 평만 읽는다
 
 
 # ---------- replace ----------
@@ -135,6 +159,73 @@ def _finish_pending(job: JobItem) -> JobItem:
     return with_refs(job, refs)
 
 
+# ---------- 한 줄 평 (결정 0015) ----------
+
+
+def _highlight_key(ref: VideoRef) -> str:
+    return highlight_key(ref.video_id, ref.analysis_version, HIGHLIGHT_VERSION)
+
+
+def _make_highlights(ref: VideoRef, deps: Deps, highlighter: Highlighter) -> None:
+    repos = deps.repos
+    try:
+        if repos.blobs.find_model(_highlight_key(ref), VideoHighlights) is not None:
+            return
+        item = repos.video_analysis.get(ref.video_id, ref.analysis_version)
+        if item is None or item.observation_s3_key is None or item.interpretation_s3_key is None:
+            return
+        observation = repos.blobs.get_model(item.observation_s3_key, ObservationResult)
+        interpretation = link_to_observation(
+            repos.blobs.get_model(item.interpretation_s3_key, InterpretationResult), observation
+        )
+        tasks = highlight_tasks(interpretation, observation)
+        items = accept_highlights(tasks, highlighter.propose(tasks)) if tasks else []
+        repos.blobs.put_model(
+            _highlight_key(ref), VideoHighlights(video_id=ref.video_id, items=items)
+        )
+    except Exception as e:  # 부가 기능이라 어떤 실패도 집계를 막지 않는다. 발화는 남기지 않는다
+        logger.warning("highlight skipped video=%s error=%s", ref.video_id, type(e).__name__)
+
+
+def ensure_highlights(refs: Sequence[VideoRef], deps: Deps) -> None:
+    done = [r for r in refs if r.state == "DONE"]
+    highlighter = deps.highlighter
+    if highlighter is None or not done:
+        return
+    pool = ThreadPoolExecutor(max_workers=len(done))
+    jobs = [pool.submit(_make_highlights, r, deps, highlighter) for r in done]
+    late = wait(jobs, timeout=HIGHLIGHT_DEADLINE_SEC).not_done
+    pool.shutdown(wait=False, cancel_futures=True)  # 늦는 호출은 두고 집계를 끝낸다
+    if late:
+        logger.warning("highlight deadline passed videos=%d", len(late))
+
+
+def _stored_highlights(refs: Sequence[VideoRef], deps: Deps) -> dict[str, list[VideoHighlight]]:
+    out: dict[str, list[VideoHighlight]] = {}
+    for ref in refs:
+        try:
+            found = deps.repos.blobs.find_model(_highlight_key(ref), VideoHighlights)
+        except ClientError as e:
+            code = e.response.get("Error", {}).get("Code", "")
+            logger.warning("highlight read failed video=%s code=%s", ref.video_id, code)
+            continue
+        if found is not None:
+            out[ref.video_id] = list(found.items)
+    return out
+
+
+def _place_highlight(
+    agg: PlaceAggregate, by_video: dict[str, list[VideoHighlight]]
+) -> Highlight | None:
+    chosen = choose_highlight(agg, by_video)
+    if chosen is None:
+        return None
+    e, h = chosen
+    return Highlight(
+        text=h.text, channel_id=e.channel_id, video_id=e.video_id, start_sec=h.start_sec
+    )
+
+
 def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
     """job.video_refs 중 DONE 영상으로 결과 JSON을 만든다(쓰기 없음)."""
     repos = deps.repos
@@ -221,6 +312,7 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
         destination=job.request.destination,
     )
     by_id = {a.place_id: a for a in aggregates}
+    highlights = _stored_highlights(done, deps)
 
     places: list[ResultPlace] = []
     for rank, r in enumerate(pinned, start=1):
@@ -248,6 +340,7 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
                     )
                     for e in agg.evidence
                 ],
+                highlight=_place_highlight(agg, highlights),
                 themes=themes.get(r.place_id, []),
                 tags=sorted(agg.tags),
             )
@@ -279,6 +372,7 @@ def aggregate(job_id: str, deps: Deps) -> AggregateOutput:
     now = deps.clock()
     job = repos.jobs.mutate(job_id, _finish_pending, now)
     refs = job.video_refs
+    ensure_highlights(refs, deps)
     result = build_result(job, deps, now)
     key = repos.blobs.put_model(result_key(job_id), result)
     status = job_status(refs)
@@ -303,7 +397,28 @@ def run(event: AggregateInput, deps: Deps) -> ReplaceOutput | AggregateOutput:
 @lru_cache(maxsize=1)
 def _deps() -> Deps:
     settings = Settings.from_env()
-    return Deps(settings=settings, repos=Repos.from_settings(settings))
+    return Deps(
+        settings=settings,
+        repos=Repos.from_settings(settings),
+        highlighter=_highlighter(settings),
+    )
+
+
+def _highlighter(s: Settings) -> Highlighter | None:
+    if not s.bedrock_interpreter_model_id:
+        return None
+    try:
+        return GatewayHighlighter(
+            GatewayChat(
+                s.bedrock_interpreter_model_id,
+                api_key=get_secret(SECRET_LLM_API_KEY),
+                base_url=get_secret(SECRET_LLM_BASE_URL),
+                timeout_sec=HIGHLIGHT_TIMEOUT_SEC,
+            )
+        )
+    except Exception as e:  # 키를 못 읽어도 집계는 한다
+        logger.warning("highlighter is off: %s", type(e).__name__)
+        return None
 
 
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
