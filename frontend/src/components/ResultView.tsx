@@ -175,7 +175,8 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
 
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden">
-      <div className="absolute inset-0 bg-map">
+      {/* 지도는 패널·시트가 가리지 않는 자리에만 둔다(Google 로고·약관 표시가 보이게) */}
+      <div className={`absolute inset-x-0 top-0 bottom-[46%] bg-map lg:bottom-0 ${collapsed ? "" : "lg:left-[420px]"}`}>
         <MapPanel places={shown} fitPlaces={visible} easeIn={reveal} selectedId={selectedId} freshIds={freshIds} fitKey={`${kind}|${tag}|${area}`} onSelect={select} />
       </div>
 
@@ -193,7 +194,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
         aria-label={hasPlaces ? "결과 목록" : "분석 진행"}
         className={`absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-xl border-t border-line bg-white shadow-[0_-4px_12px_rgba(20,33,61,0.08)] transition-[height] ${
           sheetFull ? "h-[88%]" : "h-[46%]"
-        } lg:inset-x-auto lg:top-4 lg:bottom-4 lg:left-4 lg:h-auto lg:w-[420px] lg:rounded-lg lg:border lg:border-line lg:shadow-[0_2px_8px_rgba(20,33,61,0.08)] ${
+        } lg:inset-x-auto lg:inset-y-0 lg:left-0 lg:h-auto lg:w-[420px] lg:rounded-none lg:border-t-0 lg:border-r lg:border-line lg:shadow-none ${
           collapsed ? "lg:hidden" : ""
         }`}
       >
@@ -206,9 +207,9 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
           <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-stone-300" />
         </button>
 
-        <div className="flex shrink-0 flex-col gap-3 border-b border-stone-100 px-5 pt-1 pb-3 lg:pt-5">
+        <div className="flex shrink-0 flex-col gap-1.5 border-b border-stone-100 px-5 pb-2 lg:gap-3 lg:pt-5 lg:pb-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-baseline gap-2 text-2xl font-bold tracking-tight text-ink">
+            <h2 className="flex items-baseline gap-2 text-xl font-bold tracking-tight text-ink lg:text-2xl">
               {result?.destination ?? "영상을 분석하고 있어요"}
               {result && (
                 <span className={`text-sm font-bold ${live ? "text-amber-800" : "text-emerald-800"}`}>{live ? "분석 중" : "완료"}</span>
