@@ -215,12 +215,18 @@ def _clue_key(c: Clue) -> tuple[int, str, str]:
     return (c.start_sec // 5, c.clue_type, text)
 
 
+# 한 번 더 보내 볼 만한 오류: 요청 한도·일시 장애. 400·403·404는 다시 보내도 같다
+RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+
+
 @dataclass
 class _Segment:
     start: int
     end: int
     replies: list[_Reply]
     failed: bool = False
+    last_model: str | None = None
+    retryable: bool = False  # 마지막 실패가 일시 장애였는가
 
 
 class SegmentedObserver:
@@ -230,7 +236,9 @@ class SegmentedObserver:
       (같으면 앞 모델).
     - 얇은 구간: 실패, 1분당 단서 min_clues_per_min개 미만, 또는 출력 토큰이 다른 구간 중앙값의
       thin_ratio 미만. 첫 번째 모델로 한 번 더 보내 두 결과를 합친다(같은 5초·같은 글자는 한 번).
-    - 모든 구간이 실패하면 예외. 일부만 실패하면 남은 구간으로 결과를 만든다.
+    - 실패한 구간은 다른 모델로 다시 보낸다. 그래도 일시 장애(503 등)면 retry_waits만큼 기다리며
+      모델을 바꿔 더 보낸다. max_total_sec 안에 끝날 수 있을 때만 시작한다(Lambda 제한 900초).
+    - 모든 구간이 실패하면 예외. 일부만 실패하면 남은 구간으로 만들고 빠진 수를 로그에 남긴다.
     """
 
     def __init__(
@@ -249,6 +257,10 @@ class SegmentedObserver:
         max_workers: int = 16,
         min_clues_per_min: float = 2.0,
         thin_ratio: float = 0.25,
+        retry_waits: Sequence[float] = (10.0, 30.0),
+        max_total_sec: float = 780.0,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if not models:
             raise ValueError("at least one model is required")
@@ -264,6 +276,11 @@ class SegmentedObserver:
         self._pool = ThreadPoolExecutor(max_workers)
         self._min_per_min = min_clues_per_min
         self._thin_ratio = thin_ratio
+        self._timeout_sec = timeout_sec
+        self._retry_waits = tuple(retry_waits)
+        self._max_total_sec = max_total_sec
+        self._clock = clock
+        self._sleep = sleep
 
     def __repr__(self) -> str:
         return f"SegmentedObserver(models={self._models!r}, segment_sec={self._segment_sec})"
@@ -271,7 +288,27 @@ class SegmentedObserver:
     def _pick_model(self) -> str:
         return max(self._models, key=lambda m: (self._limiter.free(m), -self._models.index(m)))
 
+    def _other_model(self, seg: _Segment) -> str:
+        """마지막에 실패한 모델이 아닌 것(모델이 하나면 그대로)."""
+        return next((m for m in self._models if m != seg.last_model), self._models[0])
+
+    def _recover(self, video_id: str, segs: list[_Segment], duration: int, began: float) -> None:
+        """두 번 실패한 구간만 기다렸다가 모델을 바꿔 다시 보낸다."""
+        for pause in self._retry_waits:
+            missing = [s for s in segs if not s.replies and s.retryable]
+            spent = self._clock() - began
+            if not missing or spent + pause + self._timeout_sec > self._max_total_sec:
+                return
+            self._sleep(pause)
+            jobs = [
+                self._pool.submit(self._call, video_id, s, self._other_model(s), duration)
+                for s in missing
+            ]
+            for j in jobs:
+                j.result()
+
     def _call(self, video_id: str, seg: _Segment, model: str, duration: int) -> None:
+        seg.last_model = model
         self._limiter.acquire(model)
         contents = _video_content(video_id, start=seg.start, end=seg.end, fps=self._fps)
         try:
@@ -280,6 +317,7 @@ class SegmentedObserver:
             )
         except (ExternalApiError, InvalidModelOutput) as e:
             seg.failed = True
+            seg.retryable = isinstance(e, ExternalApiError) and e.status in RETRYABLE_STATUS
             logger.warning(
                 "segment failed: video=%s segment=%d-%d model=%s error=%s status=%s",
                 video_id,
@@ -299,6 +337,7 @@ class SegmentedObserver:
         return few or reply.output_tokens < median_out * self._thin_ratio
 
     def observe(self, video_id: str) -> Observation:
+        began = self._clock()
         duration = self._duration_of(video_id)
         if not duration:
             raise ExternalApiError("gemini-duration", None)  # 길이를 모르면 구간을 못 나눈다
@@ -315,14 +354,26 @@ class SegmentedObserver:
         median_out = statistics.median(outs) if outs else 0.0
         redo = [seg for seg in segs if self._thin(seg, median_out)]
         again = [
-            self._pool.submit(self._call, video_id, seg, self._models[0], duration) for seg in redo
+            self._pool.submit(
+                self._call,
+                video_id,
+                seg,
+                self._models[0] if seg.replies else self._other_model(seg),
+                duration,
+            )
+            for seg in redo
         ]
         for f in again:
             f.result()
+        self._recover(video_id, segs, duration, began)
 
         if not any(seg.replies for seg in segs):
             logger.warning("all %d segments failed: video=%s", len(segs), video_id)
             raise InvalidModelOutput("gemini", MAX_ATTEMPTS)
+        if lost := sum(not seg.replies for seg in segs):
+            logger.warning(
+                "observation incomplete: video=%s missing=%d/%d", video_id, lost, len(segs)
+            )
         seen: set[tuple[int, str, str]] = set()
         clues: list[Clue] = []
         for seg in segs:

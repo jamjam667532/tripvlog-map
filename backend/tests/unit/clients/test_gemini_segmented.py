@@ -1,5 +1,6 @@
 """[2-2] 구간 관찰기(SegmentedObserver)와 분당 요청 수 제한. 실제 Gemini는 부르지 않는다."""
 
+import itertools
 import json
 import threading
 from types import SimpleNamespace
@@ -58,7 +59,7 @@ def _observer(models: FakeModels, duration: int = 570, **kw: Any) -> SegmentedOb
         client=SimpleNamespace(models=models),
         limiter=RateLimiter(100),
         segment_sec=190,
-        **kw,
+        **{"sleep": lambda _: None, **kw},
     )
 
 
@@ -98,7 +99,7 @@ def test_segments_sent_with_offsets_and_merged_in_order() -> None:
     assert obs.tokens == 3 * 5000
 
 
-def test_failed_segment_resent_to_best_model() -> None:
+def test_failed_segment_resent_to_another_model() -> None:
     err = genai_errors.ServerError(503, {"error": {"message": "busy", "status": "UNAVAILABLE"}})
 
     def reply(model: str, start: int, n: int) -> tuple[Any, int]:
@@ -109,7 +110,7 @@ def test_failed_segment_resent_to_best_model() -> None:
     models = FakeModels(reply)
     obs = _observer(models).observe("vid")
     assert sum(1 for _, s in models.calls if s == 190) == 2
-    assert models.calls[-1] == ("best", 190)
+    assert {m for m, s in models.calls if s == 190} == {"best", "second"}
     assert any(190 <= c.start_sec < 380 for c in obs.result.clues)
 
 
@@ -194,3 +195,57 @@ def test_segment_failure_reason_is_logged_without_content(
     assert "status=503" in text
     assert "gemini output rejected" in text and "error=ValidationError" in text
     assert "숨은 출력" not in text and "secret-ish" not in text
+
+
+def _busy(status: int = 503) -> Exception:
+    return genai_errors.APIError(status, {"error": {"message": "busy", "status": "X"}})
+
+
+def test_busy_segment_is_retried_with_pauses_and_alternating_models() -> None:
+    slept: list[float] = []
+
+    def reply(model: str, start: int, n: int) -> tuple[Any, int]:
+        return (_busy(), 0) if start == 190 and n <= 3 else (_wire(start, 8), 4000)
+
+    models = FakeModels(reply)
+    obs = _observer(models, sleep=slept.append).observe("vid")
+    used = [m for m, s in models.calls if s == 190]  # 첫 모델은 실행 순서에 따라 다르다
+    assert len(used) == 4
+    assert all(a != b for a, b in itertools.pairwise(used))
+    assert slept == [10.0, 30.0]
+    assert sum(190 <= c.start_sec < 380 for c in obs.result.clues) == 8
+    assert sum(1 for _, s in models.calls if s != 190) == 2  # 성공한 구간은 다시 부르지 않는다
+
+
+def test_segment_still_missing_is_reported(caplog: pytest.LogCaptureFixture) -> None:
+    def reply(model: str, start: int, n: int) -> tuple[Any, int]:
+        return (_busy(), 0) if start == 190 else (_wire(start, 8), 4000)
+
+    models = FakeModels(reply)
+    with caplog.at_level("WARNING"):
+        obs = _observer(models).observe("vid")
+    assert sum(1 for _, s in models.calls if s == 190) == 4
+    assert "observation incomplete: video=vid missing=1/3" in caplog.text
+    assert len(obs.result.clues) == 16
+
+
+@pytest.mark.parametrize("status", [400, 403, 404])
+def test_permanent_errors_get_no_extra_rounds(status: int) -> None:
+    def reply(model: str, start: int, n: int) -> tuple[Any, int]:
+        return (_busy(status), 0) if start == 190 else (_wire(start, 8), 4000)
+
+    models = FakeModels(reply)
+    _observer(models).observe("vid")
+    assert sum(1 for _, s in models.calls if s == 190) == 2
+
+
+def test_no_extra_round_when_it_could_pass_the_lambda_limit() -> None:
+    times = iter([0.0])  # 시작 시각 다음은 늘 500초
+    slept: list[float] = []
+
+    def reply(model: str, start: int, n: int) -> tuple[Any, int]:
+        return (_busy(), 0) if start == 190 else (_wire(start, 8), 4000)
+
+    models = FakeModels(reply)
+    _observer(models, sleep=slept.append, clock=lambda: next(times, 500.0)).observe("vid")
+    assert slept == [] and sum(1 for _, s in models.calls if s == 190) == 2
