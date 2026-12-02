@@ -145,3 +145,15 @@ def test_reaction_and_gukppong_videos_are_excluded() -> None:
         assert not eligible(meta("v", "c", title=title), now, "교토"), title
     good = meta("g", "c", title="교토 2박3일 브이로그 | 기온 맛집")
     assert eligible(good, now, "교토")
+
+
+def test_flight_review_videos_are_excluded() -> None:
+    """항공편 좌석 리뷰는 목적지 이름이 있어도 도시 여행이 아니다(타이베이, 2026-12-02)."""
+    from shared.rules.selection import eligible
+
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    title = "아시아나 마일리지로 '왕좌 비즈니스석' 뽑아먹었습니다 타이항공 A321neo (방콕-타이베이)"
+    assert not eligible(meta("v", "c", title=title), now, "타이베이")
+    assert not eligible(meta("v", "c", title="타이베이행 대한항공 탑승기"), now, "타이베이")
+    assert eligible(meta("g", "c", title="최고의 36시간 타이베이 여행코스"), now, "타이베이")
+    assert eligible(meta("m", "c", title="마일리지로 다녀온 타이베이 3박4일"), now, "타이베이")

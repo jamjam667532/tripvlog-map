@@ -230,3 +230,19 @@ def test_youtube_profile_expires_after_resync_due_but_user_edits_remain() -> Non
     assert profile_of(edited, later) == TasteProfile(
         (), {"카페·포토스팟": 1.0}
     )  # 사용자 값은 남는다
+
+
+def test_destination_uploads_need_the_city_in_the_title() -> None:
+    """설명란의 "다른 영상: 타이베이 편" 링크로는 고르지 않는다(2026-12-02 서울→부산 영상)."""
+    from shared.schemas.taste import ChannelVideo
+
+    uploads = [
+        ChannelVideo(
+            video_id="busan",
+            channel_id="c",
+            title="서울에서 부산까지 가장 비싸게 이동해봤습니다",
+            description="지난 영상: 타이베이 36시간 여행 → https://youtu.be/x",
+        ),
+        ChannelVideo(video_id="taipei", channel_id="c", title="최고의 36시간 타이베이 여행코스"),
+    ]
+    assert [v.video_id for v in destination_uploads(uploads, "타이베이")] == ["taipei"]
