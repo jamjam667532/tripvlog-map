@@ -170,7 +170,8 @@
 
 ```bash
 export AWS_PAGER=""
-FUNCS="aggregate api-jobs api-me api-public claim collect interpret match observe cleanup"
+# 순서가 중요하다: 결과를 읽는 API 먼저, 결과를 쓰는 aggregate는 마지막
+FUNCS="api-public api-jobs api-me claim collect observe interpret match cleanup aggregate"
 unzip -p ~/backend.zip BUILD_INFO
 mkdir -p ~/backup
 for f in $FUNCS; do
@@ -183,8 +184,8 @@ done
 
 ```bash
 for f in $FUNCS; do
-  aws lambda update-function-code --function-name sgu-clicktotrip-$f --zip-file fileb://$HOME/backend.zip --query FunctionName --output text
-  aws lambda wait function-updated --function-name sgu-clicktotrip-$f
+  aws lambda update-function-code --function-name sgu-clicktotrip-$f --zip-file fileb://$HOME/backend.zip --query FunctionName --output text &&
+    aws lambda wait function-updated --function-name sgu-clicktotrip-$f || { echo "중단: $f"; break; }
 done
 for f in $FUNCS; do
   aws lambda get-function-configuration --function-name sgu-clicktotrip-$f --query '[FunctionName,CodeSha256,LastUpdateStatus]' --output text
@@ -192,7 +193,16 @@ done
 ```
 
 4. 화면에서 도시 1곳을 검색해 본다. 캐시된 도시는 관찰·해석 호출을 건너뛸 수 있으므로, 그 경로를 바꾼 배포는 캐시에 없는 영상으로도 확인한다(유료 API 사용).
-5. 되돌리기: 3의 `$HOME/backend.zip`을 `$HOME/backup/$f.zip`으로 바꿔 실행한다.
+5. 되돌리기는 **반대 순서**(aggregate 먼저, API 마지막)로 한다. 예전 API 코드는 새 필드가 든 결과를 읽지 못하므로, API까지 되돌리면 그 사이에 만들어진 결과는 다시 검색해야 한다.
+
+```bash
+for f in aggregate cleanup match interpret observe collect claim api-me api-jobs api-public; do
+  aws lambda update-function-code --function-name sgu-clicktotrip-$f --zip-file fileb://$HOME/backup/$f.zip --query FunctionName --output text &&
+    aws lambda wait function-updated --function-name sgu-clicktotrip-$f || { echo "중단: $f"; break; }
+done
+```
+
+`JobResult`는 모르는 필드를 거부한다(`extra="forbid"`). 결과 JSON에 필드가 늘어난 배포에서 순서를 거꾸로 하면 새 결과 조회가 500이 된다. `infra/deploy`의 예전 스크립트(`deploy.sh`, `m8_setup.sh`, `m9_tags.sh`, `update.sh`)는 aggregate를 API보다 먼저 올리므로 이런 배포에 쓰지 않는다.
 
 `ANALYSIS_VERSION`·`OBSERVATION_VERSION` 환경 변수는 건드리지 않는다(분석 캐시 키).
 
