@@ -2,7 +2,7 @@
 // 장소가 생기기 전에는 같은 패널에 진행 상황을 보여 준다(중간 결과는 생기는 대로 지도에).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { CATEGORY_SHORT, isNamedArea, KIND_FILTERS, thumbnailUrl } from "../format";
+import { CATEGORY_SHORT, isNamedArea, KIND_FILTERS } from "../format";
 import { acknowledge, advanceLive, initLive, needsAdvance, rankOrder, sortByRank, type LiveState } from "../liveResult";
 import type {
   Category,
@@ -15,6 +15,8 @@ import type {
   VideoProgress,
 } from "../types";
 import { chipClass } from "../ui";
+import { motionOk, useReveal } from "../useReveal";
+import FilmBand from "./FilmBand";
 import { PreferenceFields } from "./JobForm";
 import JobProgress from "./JobProgress";
 import MapPanel from "./MapPanel";
@@ -150,10 +152,31 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
         : null;
   const videosDone = videos.filter((v) => v.state === "DONE" || v.state === "FAILED" || v.state === "SKIPPED").length;
 
+  // 기다리던 사용자에게만 장소를 하나씩 보여 준다(저장된 결과는 바로 전부)
+  const [reveal] = useState(() => !hasPlaces && motionOk());
+  const isShown = useReveal(state.order, reveal);
+  const shown = visible.filter((p) => isShown(p.placeId));
+
+  // 다른 탭을 보다가도 알 수 있게 탭 제목에 실제 진행을 적는다
+  const tabTitle = hasPlaces
+    ? `장소 ${places.length}곳${live ? " · 분석 중" : ""}`
+    : result && !live
+      ? "분석 완료"
+      : videos.length
+        ? `${videosDone}/${videos.length}편 분석`
+        : "영상 고르는 중";
+  useEffect(() => {
+    const before = document.title;
+    document.title = `${tabTitle} | tripvlog-map`;
+    return () => {
+      document.title = before;
+    };
+  }, [tabTitle]);
+
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden">
       <div className="absolute inset-0 bg-map">
-        <MapPanel places={visible} selectedId={selectedId} freshIds={freshIds} fitKey={`${kind}|${tag}|${area}`} onSelect={select} />
+        <MapPanel places={shown} fitPlaces={visible} easeIn={reveal} selectedId={selectedId} freshIds={freshIds} fitKey={`${kind}|${tag}|${area}`} onSelect={select} />
       </div>
 
       {collapsed && (
@@ -220,11 +243,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
               <ul className="flex gap-1">
                 {videos.map((v) => (
                   <li key={v.videoId}>
-                    <img
-                      src={thumbnailUrl(v.videoId)}
-                      alt=""
-                      className={`h-[27px] w-12 rounded bg-stone-200 object-cover ${v.state === "DONE" ? "" : "opacity-40"}`}
-                    />
+                    <FilmBand video={v} paused={timedOut} className="h-5 w-12" />
                   </li>
                 ))}
               </ul>
@@ -312,7 +331,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
             </div>
           ) : (
             <ol className="flex flex-col divide-y divide-stone-100">
-              {visible.map((p) => (
+              {shown.map((p) => (
                 <PlaceCard
                   key={p.placeId}
                   ref={(el) => {
@@ -323,6 +342,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
                   selected={p.placeId === selectedId}
                   fresh={freshIds.has(p.placeId)}
                   live={live}
+                  pop={reveal}
                   sourceLabel={sourceLabel}
                   onSelect={select}
                   photos={!demo}

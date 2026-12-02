@@ -1,10 +1,13 @@
 import { AdvancedMarker, APIProvider, Map, useMap } from "@vis.gl/react-google-maps";
 import { useEffect, useRef, useState } from "react";
 
+import { cameraFor, type Camera } from "../mapCamera";
 import type { ResultPlace } from "../types";
 
 interface Props {
-  places: ResultPlace[];
+  places: ResultPlace[]; // 지도에 찍을 장소
+  fitPlaces: ResultPlace[]; // 범위를 맞출 장소(아직 하나씩 나오는 중인 것 포함)
+  easeIn: boolean; // 처음 맞출 때 부드럽게 옮기기
   selectedId: string | null;
   freshIds: ReadonlySet<string>;
   // 이 값이 바뀔 때만 지도 범위를 다시 맞춘다(필터 변경). 진행 중 핀이 늘어날 때는 사용자가 움직인 대로 둔다.
@@ -16,19 +19,43 @@ const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 // Advanced Marker에 필요한 지도 ID. 콘솔에서 만든 ID가 있으면 VITE_GOOGLE_MAPS_MAP_ID로 바꾼다.
 const MAP_ID = (import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string | undefined) || "DEMO_MAP_ID";
 
-function FitAndFocus({ places, selectedId, fitKey }: Pick<Props, "places" | "selectedId" | "fitKey">) {
+// 장소가 나오기 전: 어느 도시도 가리키지 않는 넓은 지도
+const WIDE = { center: { lat: 25, lng: 120 }, zoom: 3 };
+const WIDE_BESIDE_PANEL = { center: { lat: 22, lng: 80 }, zoom: 3 }; // 왼쪽 패널이 가린 만큼 옮긴 것
+const FADE_MS = 280;
+
+/** 넓은 지도를 잠깐 흐리고 도시로 옮긴 뒤, 지도 조각이 다 오면 다시 보인다(중간 확대 단계의 뿌연 조각을 감춘다). */
+function moveWithFade(map: google.maps.Map, to: Camera) {
+  const { style } = map.getDiv() as HTMLElement;
+  style.transition = `opacity ${FADE_MS}ms ease`;
+  style.opacity = "0";
+  setTimeout(() => {
+    const show = () => {
+      style.opacity = "1";
+    };
+    google.maps.event.addListenerOnce(map, "tilesloaded", show);
+    setTimeout(show, 1200); // 느린 망에서도 핀은 보이게
+    map.moveCamera(to);
+  }, FADE_MS);
+}
+
+function FitAndFocus({ fitPlaces, places, selectedId, fitKey, easeIn }: Omit<Props, "freshIds" | "onSelect">) {
   const map = useMap();
   const fittedFor = useRef<string | null>(null);
-  const coords = JSON.stringify(places.map((p) => [p.lat, p.lng]));
+  const coords = JSON.stringify(fitPlaces.map((p) => [p.lat, p.lng]));
 
   useEffect(() => {
     const points = JSON.parse(coords) as [number, number][];
     if (!map || points.length === 0 || fittedFor.current === fitKey) return;
+    const firstFit = fittedFor.current === null;
     fittedFor.current = fitKey;
-    const bounds = new google.maps.LatLngBounds();
-    points.forEach(([lat, lng]) => bounds.extend({ lat, lng }));
-    map.fitBounds(bounds, 48);
-  }, [map, coords, fitKey]);
+    const { clientWidth: w, clientHeight: h } = map.getDiv() as HTMLElement;
+    // 데스크톱은 왼쪽 패널, 모바일은 아래 시트가 가리는 만큼 비운다
+    const wide = window.matchMedia("(min-width: 1024px)").matches;
+    const to = cameraFor(points, w, h, { top: 56, right: 48, bottom: wide ? 48 : h * 0.46 + 24, left: wide ? 484 : 48 });
+    if (firstFit && easeIn) moveWithFade(map, to);
+    else map.moveCamera(to);
+  }, [map, coords, fitKey, easeIn]);
 
   useEffect(() => {
     if (!map || !selectedId) return;
@@ -39,10 +66,15 @@ function FitAndFocus({ places, selectedId, fitKey }: Pick<Props, "places" | "sel
   return null;
 }
 
-export default function MapPanel({ places, selectedId, freshIds, fitKey, onSelect }: Props) {
+export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshIds, fitKey, onSelect }: Props) {
   // 렌더마다 새 객체를 넘기면 카메라가 초기값으로 돌아가므로 처음 한 번만 만든다
-  const [center, setCenter] = useState(() => (places[0] ? { lat: places[0].lat, lng: places[0].lng } : null));
-  if (!center && places[0]) setCenter({ lat: places[0].lat, lng: places[0].lng });
+  const [initial] = useState<Camera>(() =>
+    fitPlaces[0]
+      ? { center: { lat: fitPlaces[0].lat, lng: fitPlaces[0].lng }, zoom: 13 }
+      : window.matchMedia?.("(min-width: 1024px)").matches
+        ? WIDE_BESIDE_PANEL
+        : WIDE,
+  );
 
   if (!API_KEY) {
     return (
@@ -52,18 +84,9 @@ export default function MapPanel({ places, selectedId, freshIds, fitKey, onSelec
     );
   }
 
-  // 장소가 없으면 엉뚱한 도시를 띄우지 않는다
-  if (!center) {
-    return (
-      <div className="flex h-full items-start justify-center bg-map p-6 pt-[18vh] text-center text-sm text-stone-700 lg:items-center lg:pt-6 lg:pl-[440px]">
-        장소가 확인되면 여기 지도에 바로 표시돼요
-      </div>
-    );
-  }
-
   return (
     <APIProvider apiKey={API_KEY} language="ko" region="KR">
-      <Map mapId={MAP_ID} defaultCenter={center} defaultZoom={13} gestureHandling="greedy" className="h-full w-full">
+      <Map mapId={MAP_ID} defaultCenter={initial.center} defaultZoom={initial.zoom} gestureHandling="greedy" className="h-full w-full">
         {places.map((p) => {
           const on = p.placeId === selectedId;
           const fresh = freshIds.has(p.placeId);
@@ -77,7 +100,7 @@ export default function MapPanel({ places, selectedId, freshIds, fitKey, onSelec
             >
               {/* Pin 컴포넌트는 만든 뒤 색·크기 변경이 반영되지 않아 직접 그린다 */}
               <span
-                className={`flex items-center justify-center rounded-md border-2 border-white font-bold text-white shadow-md transition-all duration-300 ${
+                className={`pin-drop flex items-center justify-center rounded-md border-2 border-white font-bold text-white shadow-md transition-all duration-300 ${
                   on
                     ? "h-10 w-10 bg-accent text-base"
                     : fresh
@@ -90,7 +113,7 @@ export default function MapPanel({ places, selectedId, freshIds, fitKey, onSelec
             </AdvancedMarker>
           );
         })}
-        <FitAndFocus places={places} selectedId={selectedId} fitKey={fitKey} />
+        <FitAndFocus places={places} fitPlaces={fitPlaces} easeIn={easeIn} selectedId={selectedId} fitKey={fitKey} />
       </Map>
     </APIProvider>
   );
