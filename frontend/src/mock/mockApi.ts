@@ -69,7 +69,7 @@ function resultAt(full: JobResult, t: number): JobResult {
   const places: ResultPlace[] = full.places.map((p) => {
     const pending = p.evidence.some((e) => !fullVideos.has(e.videoId));
     return pending
-      ? { ...p, ratings: {}, timeEvidence: [], pendingEnrichment: true, revision: 0 }
+      ? { ...p, highlight: undefined, ratings: {}, timeEvidence: [], pendingEnrichment: true, revision: 0 }
       : { ...p, pendingEnrichment: false, revision: 1 };
   });
   return { ...full, places };

@@ -161,4 +161,17 @@ describe("ResultView 진행 중 결과", () => {
       vi.useRealTimers();
     }
   });
+
+  it("한 줄 평은 접힌 카드에 따옴표·출처와 함께 보이고, 없으면 줄이 없다", () => {
+    const full = osakaDemoResult("j");
+    const highlight = { text: "커피가 무척 저렴했어요", channelId: "UC1", videoId: "abc", startSec: 858 };
+    const result = { ...full, places: [{ ...full.places[0], highlight }, { ...full.places[1], highlight: undefined }] };
+    const videos = [{ videoId: "abc", state: "DONE" as const, channelTitle: "먹방 채널" }];
+    render(<ResultView result={result} stage="FINAL" videos={videos} demo onReset={() => {}} />, { wrapper });
+    const [withLine, without] = screen.getAllByRole("button", { name: /^\d+/ });
+    expect(withLine).toHaveAttribute("aria-expanded", "false");
+    expect(withLine.querySelector("q")).toHaveTextContent("커피가 무척 저렴했어요");
+    expect(withLine).toHaveTextContent("먹방 채널 · 영상 14:18 지점");
+    expect(without.querySelector("q")).toBeNull();
+  });
 });

@@ -88,6 +88,7 @@ export function osakaDemoResult(jobId: string): JobResult {
         channels: ch(2),
         ratings: { taste: r(1, 0, 1), service: r(1) },
         timeEvidence: [],
+        highlight: { channelId: CH.a, videoId: "ec6YBcndc4w", startSec: 166, text: "나 올해 먹은 스시 원탑 드린다" },
         evidence: [
           { channelId: CH.a, videoId: "ec6YBcndc4w", startSec: 150, text: "참치 기름기 차원이 달라 .." },
           { channelId: CH.a, videoId: "ec6YBcndc4w", startSec: 166, text: "나 올해 먹은 스시 원탑 드린다" },
@@ -106,6 +107,7 @@ export function osakaDemoResult(jobId: string): JobResult {
         channels: ch(1),
         ratings: { taste: r(1), wait: r(0, 1) },
         timeEvidence: [{ kind: "CREATOR_TIP", situation: "OPENING", channels: 1, recommend: true }],
+        highlight: { channelId: CH.c, videoId: "vghwtv344yI", startSec: 858, text: "1시간 웨이팅은 오바고 아예 오픈런 해서 먹는 게 나을 듯" },
         evidence: [
           { channelId: CH.c, videoId: "vghwtv344yI", startSec: 796, text: "이거 먹으려고 옴 시그니처 메뉴인 계란 덮밥" },
           { channelId: CH.c, videoId: "vghwtv344yI", startSec: 858, text: "저희 1시간 기다렸거든요 1시간 웨이팅은 오바고 아예 오픈런 해서 먹는 게 나을 듯" },
@@ -123,6 +125,7 @@ export function osakaDemoResult(jobId: string): JobResult {
         channels: ch(1),
         ratings: { taste: r(1), wait: r(1) },
         timeEvidence: [],
+        highlight: { channelId: CH.e, videoId: "j310ARBk0G4", startSec: 178, text: "독특하지만 꽤 맛있었던 것 같아요." },
         evidence: [
           { channelId: CH.e, videoId: "j310ARBk0G4", startSec: 178, text: "토마토 라멘이 도대체 뭔지 궁금해서 제일 먼저 갔는데 독특하지만 꽤 맛있었던 것 같아요." },
           { channelId: CH.e, videoId: "j310ARBk0G4", startSec: 188, text: "전 운이 좋아 웨이팅 안했는데, 먹고 나오니 웨이팅이 길었어용." },

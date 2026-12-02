@@ -101,6 +101,14 @@ export interface EvidenceLink {
   text: string;
 }
 
+/** 결정 0015: 카드 한 줄 평. 영상 속 한 사람의 말을 지우기만 해서 줄인 것(장소 전체의 결론이 아님). */
+export interface PlaceHighlight {
+  text: string; // 60자 이내
+  channelId: string;
+  videoId: string;
+  startSec: number; // 재생 위치
+}
+
 export interface ResultPlace {
   placeId: string;
   name: string; // 영상 기반 표기 (결정 0002-4)
@@ -116,6 +124,7 @@ export interface ResultPlace {
   evidence: EvidenceLink[];
   tags?: string[]; // 영상 근거로 붙은 장소 태그(시장·길거리, 야경, 커플 …). 예전 분석에는 없다
   themes?: string[]; // 결정 0011: 이 장소를 찾게 한 관심사 이름(로그인 작업만). "구독 채널" 포함
+  highlight?: PlaceHighlight; // 없을 수 있다(평가 발화 없음, 예전 결과, 진행 중)
   pendingEnrichment?: boolean; // 평가 보강 중(미리보기 근거만 있음)
   revision?: number; // 근거·평가가 바뀔 때마다 증가
 }
