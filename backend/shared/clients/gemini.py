@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+import httpx
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -117,6 +118,12 @@ def _generate(
                 "gemini call failed: model=%s video=%s status=%s", model, video_id, e.code
             )
             raise ExternalApiError("gemini", getattr(e, "code", None)) from None
+        except httpx.HTTPError as e:
+            # 시간 초과·연결 끊김은 APIError가 아니다. 구간 하나의 실패로 다룬다
+            logger.warning(
+                "gemini call failed: model=%s video=%s error=%s", model, video_id, type(e).__name__
+            )
+            raise ExternalApiError("gemini", None, type(e).__name__) from None
         usage = getattr(resp, "usage_metadata", None)
         tokens += int(getattr(usage, "total_token_count", 0) or 0)
         output = int(getattr(usage, "candidates_token_count", 0) or 0)
@@ -327,7 +334,9 @@ class SegmentedObserver:
             )
         except (ExternalApiError, InvalidModelOutput) as e:
             seg.failed = True
-            seg.retryable = isinstance(e, ExternalApiError) and e.status in RETRYABLE_STATUS
+            seg.retryable = isinstance(e, ExternalApiError) and (
+                e.status is None or e.status in RETRYABLE_STATUS  # None: 시간 초과·연결 끊김
+            )
             logger.warning(
                 "segment failed: video=%s segment=%d-%d model=%s error=%s status=%s",
                 video_id,

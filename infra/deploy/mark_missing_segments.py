@@ -1,10 +1,12 @@
 """저장된 관찰에 빠진 구간을 표시한다 (결정 0016). AWS CloudShell(서울)에서 실행한다.
 
     python3 mark_missing_segments.py            # 미리 보기(아무것도 바꾸지 않음)
-    python3 mark_missing_segments.py --apply    # 백업한 뒤 표시
+    python3 mark_missing_segments.py --apply --only <videoId>   # 한 편만(첫 시험)
+    python3 mark_missing_segments.py --apply    # 백업한 뒤 모두 표시
 
 claim·observe 새 코드를 배포한 뒤에 쓴다. 단서는 지우거나 고치지 않는다.
-구간에 단서가 하나라도 있으면 건너뛴다. 백업: observation.backup-0016.json(이미 있으면 그대로 둔다).
+구간에 단서가 하나라도 있으면 건너뛴다. 백업: observation.backup-0016.json.
+있는 백업은 덮어쓰지 않고, 백업이 원문과 같을 때만 원본을 바꾼다.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tempfile
 from typing import Any
 
 BUCKET = "sgu-clicktotrip-data"
@@ -54,14 +57,22 @@ def gaps(obs: dict[str, Any], wanted: list[list[int]]) -> list[list[int]]:
 
 
 def main() -> None:
-    apply = sys.argv[1:] == ["--apply"]
-    if sys.argv[1:] and not apply:
+    args = sys.argv[1:]
+    apply = "--apply" in args
+    if apply:
+        args.remove("--apply")
+    only = args[1] if len(args) == 2 and args[0] == "--only" else None
+    if args and only is None:
         sys.exit(__doc__)
+    if only and only not in VIDEOS.split():
+        sys.exit(f"목록에 없는 영상입니다: {only}")
     marked = failed = 0
     for row in VIDEOS.split("\n"):
         if not row.strip():
             continue
         video, segs = row.split()
+        if only and video != only:
+            continue
         base = f"s3://{BUCKET}/analysis/{video}/{PREFIX}/observation"
         raw = aws("s3", "cp", f"{base}.json", "-")
         if raw is None:
@@ -81,8 +92,16 @@ def main() -> None:
             marked += 1
             continue
         backup = f"{base}.backup-0016.json"
-        if aws("s3", "cp", backup, "-") is None:
-            aws("s3", "cp", "-", backup, "--content-type", "application/json", stdin=raw)
+        # 없을 때만 쓴다(있으면 거절됨). 쓰기 결과와 상관없이 아래에서 내용을 확인한다
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="") as f:
+            f.write(raw)
+            f.flush()
+            key = backup.removeprefix(f"s3://{BUCKET}/")
+            aws(
+                *("s3api", "put-object", "--bucket", BUCKET, "--key", key),
+                *("--body", f.name, "--content-type", "application/json"),
+                *("--if-none-match", "*"),
+            )
         if aws("s3", "cp", backup, "-") != raw:
             print("백업실패", video, "→ 바꾸지 않음")
             failed += 1

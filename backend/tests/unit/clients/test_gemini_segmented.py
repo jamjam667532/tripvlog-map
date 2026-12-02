@@ -7,6 +7,7 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from google.genai import errors as genai_errors
 
@@ -284,3 +285,27 @@ def test_missing_segments_are_reported_and_can_be_seen_alone() -> None:
     fill = _observer(models).observe("vid", got.missing_segments).result
     assert [s for _, s in models.calls] == [190]  # 그 구간만 부른다
     assert fill.missing_segments == [] and len(fill.clues) == 8
+
+
+def test_timeout_fails_only_that_segment_and_is_retried() -> None:
+    """httpx 시간 초과는 APIError가 아니다. 영상 전체를 실패시키지 않는다."""
+
+    def reply(model: str, start: int, n: int) -> tuple[Any, int]:
+        if start == 190 and n <= 2:
+            return httpx.ReadTimeout("slow secret-ish"), 0
+        return _wire(start, 8), 4000
+
+    models = FakeModels(reply)
+    got = _observer(models).observe("vid").result
+    assert sum(1 for _, s in models.calls if s == 190) == 3
+    assert got.missing_segments == [] and len(got.clues) == 24
+
+
+def test_endless_timeouts_leave_a_gap_without_leaking(caplog: pytest.LogCaptureFixture) -> None:
+    def reply(model: str, start: int, n: int) -> tuple[Any, int]:
+        return (httpx.ConnectError("secret-ish"), 0) if start == 190 else (_wire(start, 8), 4000)
+
+    with caplog.at_level("WARNING"):
+        got = _observer(FakeModels(reply)).observe("vid").result
+    assert got.missing_segments == [(190, 380)]
+    assert "secret-ish" not in caplog.text

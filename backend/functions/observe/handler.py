@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 
-from shared.clients.errors import ExternalApiError, InvalidModelOutput
 from shared.clients.gemini import (
     GeminiObserver,
     GeminiYouTubeObserver,
@@ -43,15 +42,20 @@ class Deps:
 
 def _fill(video_id: str, key: str, stored: ObservationResult, deps: Deps) -> int:
     """빠진 구간만 다시 본다. 실패해도 있던 단서는 잃지 않는다. 쓴 토큰 수를 돌려준다."""
+    # 시도를 먼저 남긴다: Lambda가 시간 초과로 죽어도 3번·30분 제한이 지켜진다
+    merged = failed_fill(stored, int(deps.clock().timestamp()))
+    deps.repos.blobs.put_model(key, merged)
     tokens = 0
     try:
         new = deps.gemini.observe(video_id, stored.missing_segments)
-        merged = merge_fill(stored, new.result, int(deps.clock().timestamp()))
+    except Exception as e:  # 어떤 실패도 끝난 영상을 실패로 만들지 않는다. 원문은 남기지 않는다
+        logger.warning("observation fill failed: video=%s error=%s", video_id, type(e).__name__)
+    else:
         tokens = new.tokens
-    except (ExternalApiError, InvalidModelOutput):
-        merged = failed_fill(stored, int(deps.clock().timestamp()))
-    deps.repos.blobs.put_model(key, merged)
-    logger.info(
+        merged = merge_fill(stored, new.result, int(deps.clock().timestamp()))
+        deps.repos.blobs.put_model(key, merged)
+    # Lambda 기본 로그 수준(WARNING)에서 보이게
+    logger.warning(
         "observation fill: video=%s missing=%d->%d attempt=%d",
         video_id,
         len(stored.missing_segments),

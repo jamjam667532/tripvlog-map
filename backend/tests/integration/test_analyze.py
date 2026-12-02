@@ -1,5 +1,6 @@
 """claim·observe·interpret 핸들러: 선점·재사용·대기, 관찰·해석 S3 저장, 실패 기록."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
 
@@ -9,6 +10,7 @@ from functions.claim import handler as claim_fn
 from functions.interpret import handler as interpret_fn
 from functions.observe import handler as observe_fn
 from shared.clients.errors import InvalidModelOutput
+from shared.clients.gemini import Observation
 from shared.repos import Repos, with_refs
 from shared.schemas.events import ClaimOutput, FailOutput, VideoTask
 from shared.schemas.interpretation import InterpretationResult
@@ -237,3 +239,24 @@ def test_failed_fill_keeps_the_stored_observation(repos: Repos, settings: Settin
     stored = repos.blobs.get_model(out.observation_s3_key, ObservationResult)
     assert stored.clues == osaka_observation().clues
     assert stored.missing_segments == [(600, 700)] and stored.fill_attempts == 1
+
+
+def test_fill_attempt_is_recorded_before_gemini_is_called(repos: Repos, settings: Settings) -> None:
+    """Lambda가 죽거나 예상 못 한 예외가 나도 시도 횟수가 남고, 영상은 실패하지 않는다."""
+    _partial(repos, settings)
+    job, deps = _job_with_video(repos), _later(settings, repos)
+    _claim(job, deps)
+    seen: list[int] = []
+
+    class Boom(FakeGemini):
+        def observe(
+            self, video_id: str, bounds: Sequence[tuple[int, int]] | None = None
+        ) -> Observation:
+            key = f"analysis/{V1}/{VERSION}/observation.json"
+            seen.append(repos.blobs.get_model(key, ObservationResult).fill_attempts)
+            raise RuntimeError("unexpected")
+
+    out = observe_fn.run(_task(job), observe_fn.Deps(settings, repos, Boom({}), deps.clock))
+    stored = repos.blobs.get_model(out.observation_s3_key, ObservationResult)
+    assert seen == [1] and stored.fill_attempts == 1
+    assert stored.clues == osaka_observation().clues
