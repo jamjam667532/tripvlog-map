@@ -15,7 +15,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -215,8 +215,10 @@ def _clue_key(c: Clue) -> tuple[int, str, str]:
     return (c.start_sec // 5, c.clue_type, text)
 
 
-# 한 번 더 보내 볼 만한 오류: 요청 한도·일시 장애. 400·403·404는 다시 보내도 같다
-RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+# 기다렸다가 더 보내 볼 만한 일시 장애. 400·403·404는 다시 보내도 같고, 429는 하루 한도 소진일 수
+# 있어 다른 모델로 한 번만 보낸다(분당 한도는 RateLimiter가 지킨다)
+RETRYABLE_STATUS = frozenset({500, 502, 503, 504})
+MIN_RECOVERY_SEC = 120.0  # 남은 시간이 이보다 적으면 추가 시도를 시작하지 않는다
 
 
 @dataclass
@@ -237,7 +239,7 @@ class SegmentedObserver:
     - 얇은 구간: 실패, 1분당 단서 min_clues_per_min개 미만, 또는 출력 토큰이 다른 구간 중앙값의
       thin_ratio 미만. 첫 번째 모델로 한 번 더 보내 두 결과를 합친다(같은 5초·같은 글자는 한 번).
     - 실패한 구간은 다른 모델로 다시 보낸다. 그래도 일시 장애(503 등)면 retry_waits만큼 기다리며
-      모델을 바꿔 더 보낸다. max_total_sec 안에 끝날 수 있을 때만 시작한다(Lambda 제한 900초).
+      모델을 바꿔 더 보낸다. max_total_sec이 되면 기다리지 않고 끝낸다(Lambda 제한 900초).
     - 모든 구간이 실패하면 예외. 일부만 실패하면 남은 구간으로 만들고 빠진 수를 로그에 남긴다.
     """
 
@@ -276,7 +278,6 @@ class SegmentedObserver:
         self._pool = ThreadPoolExecutor(max_workers)
         self._min_per_min = min_clues_per_min
         self._thin_ratio = thin_ratio
-        self._timeout_sec = timeout_sec
         self._retry_waits = tuple(retry_waits)
         self._max_total_sec = max_total_sec
         self._clock = clock
@@ -296,16 +297,19 @@ class SegmentedObserver:
         """두 번 실패한 구간만 기다렸다가 모델을 바꿔 다시 보낸다."""
         for pause in self._retry_waits:
             missing = [s for s in segs if not s.replies and s.retryable]
-            spent = self._clock() - began
-            if not missing or spent + pause + self._timeout_sec > self._max_total_sec:
+            left = self._max_total_sec - (self._clock() - began) - pause
+            if not missing or left < MIN_RECOVERY_SEC:
                 return
             self._sleep(pause)
             jobs = [
                 self._pool.submit(self._call, video_id, s, self._other_model(s), duration)
                 for s in missing
             ]
-            for j in jobs:
-                j.result()
+            late = wait(jobs, timeout=left).not_done  # 늦는 호출은 두고 성공한 구간으로 끝낸다
+            if late:
+                for j in late:
+                    j.cancel()
+                return
 
     def _call(self, video_id: str, seg: _Segment, model: str, duration: int) -> None:
         seg.last_model = model
@@ -367,21 +371,22 @@ class SegmentedObserver:
             f.result()
         self._recover(video_id, segs, duration, began)
 
-        if not any(seg.replies for seg in segs):
+        replies = [list(seg.replies) for seg in segs]  # 늦게 도착하는 응답은 넣지 않는다
+        if not any(replies):
             logger.warning("all %d segments failed: video=%s", len(segs), video_id)
             raise InvalidModelOutput("gemini", MAX_ATTEMPTS)
-        if lost := sum(not seg.replies for seg in segs):
+        if lost := sum(not r for r in replies):
             logger.warning(
                 "observation incomplete: video=%s missing=%d/%d", video_id, lost, len(segs)
             )
         seen: set[tuple[int, str, str]] = set()
         clues: list[Clue] = []
-        for seg in segs:
-            for reply in seg.replies:
+        for rs in replies:
+            for reply in rs:
                 for c in reply.result.clues:
                     if (key := _clue_key(c)) not in seen:
                         seen.add(key)
                         clues.append(c)
         clues.sort(key=lambda c: c.start_sec)
-        tokens = sum(r.tokens for seg in segs for r in seg.replies)
+        tokens = sum(r.tokens for rs in replies for r in rs)
         return Observation(ObservationResult(video_id=video_id, clues=clues), tokens)

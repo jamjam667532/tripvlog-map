@@ -3,6 +3,7 @@
 import itertools
 import json
 import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -229,8 +230,8 @@ def test_segment_still_missing_is_reported(caplog: pytest.LogCaptureFixture) -> 
     assert len(obs.result.clues) == 16
 
 
-@pytest.mark.parametrize("status", [400, 403, 404])
-def test_permanent_errors_get_no_extra_rounds(status: int) -> None:
+@pytest.mark.parametrize("status", [400, 403, 404, 429])
+def test_permanent_or_quota_errors_get_no_extra_rounds(status: int) -> None:
     def reply(model: str, start: int, n: int) -> tuple[Any, int]:
         return (_busy(status), 0) if start == 190 else (_wire(start, 8), 4000)
 
@@ -240,12 +241,33 @@ def test_permanent_errors_get_no_extra_rounds(status: int) -> None:
 
 
 def test_no_extra_round_when_it_could_pass_the_lambda_limit() -> None:
-    times = iter([0.0])  # 시작 시각 다음은 늘 500초
+    times = iter([0.0])  # 시작 시각 다음은 늘 700초
     slept: list[float] = []
 
     def reply(model: str, start: int, n: int) -> tuple[Any, int]:
         return (_busy(), 0) if start == 190 else (_wire(start, 8), 4000)
 
     models = FakeModels(reply)
-    _observer(models, sleep=slept.append, clock=lambda: next(times, 500.0)).observe("vid")
+    _observer(models, sleep=slept.append, clock=lambda: next(times, 700.0)).observe("vid")
     assert slept == [] and sum(1 for _, s in models.calls if s == 190) == 2
+
+
+def test_slow_recovery_is_cut_and_keeps_finished_segments() -> None:
+    """추가 시도가 끝나지 않아도 성공한 구간은 잃지 않는다(Lambda 시간 초과 방지)."""
+    release = threading.Event()
+
+    def reply(model: str, start: int, n: int) -> tuple[Any, int]:
+        if start == 190 and n >= 3:
+            release.wait(10)
+        return (_busy(), 0) if start == 190 else (_wire(start, 8), 4000)
+
+    models = FakeModels(reply)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("shared.clients.gemini.MIN_RECOVERY_SEC", 0.0)
+        began = time.monotonic()
+        try:
+            obs = _observer(models, retry_waits=(0.0,), max_total_sec=0.5).observe("vid")
+            assert time.monotonic() - began < 5
+        finally:
+            release.set()
+    assert len(obs.result.clues) == 16
