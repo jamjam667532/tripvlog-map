@@ -5,6 +5,8 @@ POST /public/jobs → (Step Functions 흉내) collect → claim·observe·interp
 """
 
 import json
+import threading
+import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -280,5 +282,30 @@ def test_highlight_failure_never_fails_the_job(
     repos: Repos, settings: Settings, two_videos: dict[str, Any]
 ) -> None:
     body = _run_with(repos, settings, two_videos, FakeHighlighter(fail=True))
+    assert body["status"] == "SUCCEEDED" and body["result"]["places"]
+    assert all("highlight" not in p for p in body["result"]["places"])
+
+
+def test_slow_highlight_does_not_hold_the_job(
+    repos: Repos,
+    settings: Settings,
+    two_videos: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """게이트웨이가 느려도 마감 시간 뒤에는 한 줄 평 없이 끝낸다(Lambda 시간 초과 방지)."""
+    release = threading.Event()
+
+    class Slow(FakeHighlighter):
+        def propose(self, tasks: Sequence[HighlightTask]) -> list[HighlightProposal]:
+            release.wait(10)
+            raise ExternalApiError("llm-gateway", 500)  # 늦게 끝나도 아무것도 쓰지 않는다
+
+    monkeypatch.setattr(aggregate_fn, "HIGHLIGHT_DEADLINE_SEC", 0.2)
+    try:
+        started = time.monotonic()
+        body = _run_with(repos, settings, two_videos, Slow())
+        assert time.monotonic() - started < 8
+    finally:
+        release.set()
     assert body["status"] == "SUCCEEDED" and body["result"]["places"]
     assert all("highlight" not in p for p in body["result"]["places"])

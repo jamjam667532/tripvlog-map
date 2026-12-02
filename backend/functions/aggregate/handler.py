@@ -17,7 +17,7 @@ action=snapshot
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -59,7 +59,9 @@ from shared.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-HIGHLIGHT_TIMEOUT_SEC = 25.0  # 호출 하나. Lambda 제한 120초 안(형식 오류 재요청 1회 포함)
+HIGHLIGHT_TIMEOUT_SEC = 25.0  # 호출 하나
+# 모든 영상 합쳐 기다리는 시간. 재시도가 겹치면 호출만으로 Lambda 제한(120초)을 넘을 수 있다
+HIGHLIGHT_DEADLINE_SEC = 40.0
 
 
 @dataclass(frozen=True)
@@ -190,8 +192,12 @@ def ensure_highlights(refs: Sequence[VideoRef], deps: Deps) -> None:
     highlighter = deps.highlighter
     if highlighter is None or not done:
         return
-    with ThreadPoolExecutor(max_workers=len(done)) as pool:
-        list(pool.map(lambda r: _make_highlights(r, deps, highlighter), done))
+    pool = ThreadPoolExecutor(max_workers=len(done))
+    jobs = [pool.submit(_make_highlights, r, deps, highlighter) for r in done]
+    late = wait(jobs, timeout=HIGHLIGHT_DEADLINE_SEC).not_done
+    pool.shutdown(wait=False, cancel_futures=True)  # 늦는 호출은 두고 집계를 끝낸다
+    if late:
+        logger.warning("highlight deadline passed videos=%d", len(late))
 
 
 def _stored_highlights(refs: Sequence[VideoRef], deps: Deps) -> dict[str, list[VideoHighlight]]:
