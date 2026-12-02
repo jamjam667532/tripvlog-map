@@ -133,6 +133,16 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
             </span>
           </span>
 
+          {/* 한 사람의 말이라 따옴표와 출처를 붙인다. 카드 전체가 버튼이라 링크는 펼친 근거 목록에 둔다 */}
+          {place.highlight && (
+            <span className="text-sm leading-snug text-stone-800">
+              <q>{place.highlight.text}</q>
+              <span className="mt-0.5 block text-xs text-stone-600">
+                {sourceLabel(place.highlight.videoId)} · {formatVideoPosition(place.highlight.startSec)}
+              </span>
+            </span>
+          )}
+
           {(place.themes?.length || place.tags?.length || place.pendingEnrichment) && (
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               {place.themes?.map((t) => (
