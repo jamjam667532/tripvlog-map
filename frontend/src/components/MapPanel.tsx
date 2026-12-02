@@ -21,7 +21,7 @@ const MAP_ID = (import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string | undefined) |
 
 // 장소가 나오기 전: 어느 도시도 가리키지 않는 넓은 지도
 const WIDE = { center: { lat: 25, lng: 120 }, zoom: 3 };
-const FOCUS_ZOOM = 16; // 고른 장소는 겹친 핀이 풀릴 만큼 가까이
+const FOCUS_ZOOM = 15; // 고른 장소는 겹친 핀이 어느 정도 풀리되 주변 동네가 보일 만큼만 가까이
 const FADE_MS = 280;
 
 /** 넓은 지도를 잠깐 흐리고 도시로 옮긴 뒤, 지도 조각이 다 오면 다시 보인다(중간 확대 단계의 뿌연 조각을 감춘다). */
