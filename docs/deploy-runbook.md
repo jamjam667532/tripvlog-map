@@ -101,6 +101,8 @@
 
 ### 4.5 API Gateway (HTTP API `sgu-clicktotrip-api`)
 
+> 실제로 만들어진 이름은 오타가 있는 `sgu-clikctotrip-api`다(콘솔에서 이 이름으로 찾는다). 주소는 이름이 아니라 API ID로 정해지므로 고치지 않는다. 2026-12-02 확인: 스로틀 rate 5·burst 10, CORS 출처는 CloudFront 주소와 `http://localhost:5173`뿐.
+
 | 경로 | 대상 | 인증 |
 | --- | --- | --- |
 | `POST /public/jobs` | api_public | 없음 |
@@ -160,6 +162,39 @@
 - [ ] **9. 프론트 빌드·업로드, CloudFront** (§4.6). **확인:** 배포 도메인에서 화면이 열리고 `/api` 요청이 성공한다.
 - [ ] **10. 스모크 테스트** (§7).
 - [ ] **11. Scheduler** (cleanup 구현 뒤).
+
+### 코드만 다시 배포하기 (2026-12-02부터)
+
+1. main 머지 후 GitHub Actions `ci` 실행의 Artifacts에서 `lambda-<커밋>`을 받아 풀고, `backend.zip`을 CloudShell 홈에 올린다(Actions → Upload file).
+2. 커밋 확인과 백업. 함수마다 코드가 다를 수 있으므로 함수별로 받는다. 하나라도 실패하면 3으로 넘어가지 않는다. `~/backup`은 다음 배포 때 덮어써진다.
+
+```bash
+export AWS_PAGER=""
+FUNCS="aggregate api-jobs api-me api-public claim collect interpret match observe cleanup"
+unzip -p ~/backend.zip BUILD_INFO
+mkdir -p ~/backup
+for f in $FUNCS; do
+  url=$(aws lambda get-function --function-name sgu-clicktotrip-$f --query Code.Location --output text) &&
+    curl -fsS -o ~/backup/$f.zip "$url" && unzip -tq ~/backup/$f.zip || echo "백업 실패: $f"
+done
+```
+
+3. 배포와 확인(모두 같은 CodeSha256, `Successful`이어야 한다).
+
+```bash
+for f in $FUNCS; do
+  aws lambda update-function-code --function-name sgu-clicktotrip-$f --zip-file fileb://$HOME/backend.zip --query FunctionName --output text
+  aws lambda wait function-updated --function-name sgu-clicktotrip-$f
+done
+for f in $FUNCS; do
+  aws lambda get-function-configuration --function-name sgu-clicktotrip-$f --query '[FunctionName,CodeSha256,LastUpdateStatus]' --output text
+done
+```
+
+4. 화면에서 도시 1곳을 검색해 본다. 캐시된 도시는 관찰·해석 호출을 건너뛸 수 있으므로, 그 경로를 바꾼 배포는 캐시에 없는 영상으로도 확인한다(유료 API 사용).
+5. 되돌리기: 3의 `$HOME/backend.zip`을 `$HOME/backup/$f.zip`으로 바꿔 실행한다.
+
+`ANALYSIS_VERSION`·`OBSERVATION_VERSION` 환경 변수는 건드리지 않는다(분석 캐시 키).
 
 ## 7. 완료 조건 (스모크 테스트)
 
