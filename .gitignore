@@ -21,3 +21,8 @@ cdk.out/
 # Lambda zip 빌드 산출물 (infra/deploy/build_zip.sh)
 /build/
 /dist/
+
+# 서버 키 파일 (scripts/make_keys_json.py 출력, S3 sgu-clicktotrip-config/keys.json)
+keys.json
+*-keys.json
+*.pem
