@@ -40,6 +40,44 @@ jobs:
       - run: npm run build
         working-directory: frontend
 
+  # 배포용 Lambda 공통 zip(uv.lock 버전 고정) + Step Functions 정의. 사람이 Actions 화면에서 받아
+  # CloudShell로 올린다(자동 배포 없음: SafeRole만 쓸 수 있어 OIDC 역할을 만들 수 없다).
+  package:
+    needs: lint-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: bash infra/deploy/build_zip.sh
+      - name: Import every handler from the zip contents
+        # 리눅스용 바이너리(pydantic_core 등)가 실제로 불러와지는지 확인. boto3는 Lambda 런타임 대신 임시로 넣는다
+        run: |
+          PYTHONPATH=build uv run --no-project --python 3.12 --with boto3 python -c "
+          import importlib, pathlib
+          names = sorted(p.parent.name for p in pathlib.Path('build/functions').glob('*/handler.py'))
+          for n in names:
+              importlib.import_module(f'functions.{n}.handler')
+          print('imported', len(names), 'handlers:', ', '.join(names))
+          "
+      - name: Check Lambda size limits (zip 50 MB, unzipped 250 MB)
+        run: |
+          zip_mb=$(( $(stat -c %s dist/backend.zip) / 1024 / 1024 ))
+          raw_mb=$(( $(du -sb build | cut -f1) / 1024 / 1024 ))
+          echo "zip ${zip_mb} MB, unzipped ${raw_mb} MB"
+          [ "$zip_mb" -lt 50 ] && [ "$raw_mb" -lt 250 ]
+      - run: cp infra/asl/analyze.asl.json dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lambda-${{ github.sha }}
+          path: |
+            dist/backend.zip
+            dist/BUILD_INFO
+            dist/analyze.asl.json
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'push' && 30 || 3 }}
+
   synth:
     runs-on: ubuntu-latest
     steps:
