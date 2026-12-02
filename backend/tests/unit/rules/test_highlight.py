@@ -9,8 +9,10 @@ from shared.rules.highlight import (
     choose_highlight,
     clip,
     highlight_tasks,
+    is_area_like,
     is_faithful,
 )
+from shared.schemas.common import Category
 from shared.schemas.highlight import HighlightProposal, HighlightTask, VideoHighlight
 from shared.schemas.interpretation import InterpretationResult
 from shared.schemas.observation import ObservationResult
@@ -136,3 +138,20 @@ def test_choose_is_empty_without_rating_or_highlight() -> None:
     (agg,) = aggregate_places([evidence("P", "c1", "v1")], [ref("v1", "c1")])
     h = {"v1": [VideoHighlight(evidence_start_sec=0, start_sec=0, text="말")]}
     assert choose_highlight(agg, h) is None and choose_highlight(agg, {}) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "category", "area"),
+    [
+        ("도톤보리", "ATTRACTION", True),  # "돈키호테 · 도톤보리점"
+        ("신사이바시", "ATTRACTION", True),  # "신사이바시 치이카와 랜드"
+        ("도톤보리 글리코상", "ATTRACTION", False),
+        ("글리코 사인 · 도톤보리", "ATTRACTION", False),
+        ("오사카성", "ATTRACTION", False),
+        ("도톤보리", "RESTAURANT", False),  # 가게 이름이면 그대로
+        ("도톤", "ATTRACTION", False),  # 낱말 일부는 아니다
+    ],
+)
+def test_area_like_places(name: str, category: Category, area: bool) -> None:
+    others = ["돈키호테 · 도톤보리점", "신사이바시 치이카와 랜드", "스시로", "도톤보리"]
+    assert is_area_like(name, category, others) is area
