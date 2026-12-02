@@ -52,14 +52,8 @@ export default function MapPanel({ places, selectedId, freshIds, fitKey, onSelec
     );
   }
 
-  // 장소가 없으면 엉뚱한 도시를 띄우지 않는다
-  if (!center) {
-    return (
-      <div className="flex h-full items-start justify-center bg-map p-6 pt-[18vh] text-center text-sm text-stone-700 lg:items-center lg:pt-6 lg:pl-[440px]">
-        장소가 확인되면 여기 지도에 바로 표시돼요
-      </div>
-    );
-  }
+  // 장소가 없으면 엉뚱한 도시를 띄우지 않는다(기다리는 동안은 WaitingStage가 덮는다)
+  if (!center) return <div className="h-full bg-map" />;
 
   return (
     <APIProvider apiKey={API_KEY} language="ko" region="KR">
@@ -77,7 +71,8 @@ export default function MapPanel({ places, selectedId, freshIds, fitKey, onSelec
             >
               {/* Pin 컴포넌트는 만든 뒤 색·크기 변경이 반영되지 않아 직접 그린다 */}
               <span
-                className={`flex items-center justify-center rounded-md border-2 border-white font-bold text-white shadow-md transition-all duration-300 ${
+                style={{ animationDelay: `${Math.min(p.rank, 14) * 70}ms` }}
+                className={`pin-drop flex items-center justify-center rounded-md border-2 border-white font-bold text-white shadow-md transition-all duration-300 ${
                   on
                     ? "h-10 w-10 bg-accent text-base"
                     : fresh

@@ -112,4 +112,35 @@ describe("ResultView 진행 중 결과", () => {
     render(<ResultView result={empty} stage="FINAL" videos={[]} demo={false} onReset={() => {}} />, { wrapper });
     expect(screen.getByText(/지점을 확정한 장소가 없어요/)).toBeInTheDocument();
   });
+
+  it("기다리는 동안 분석 중인 줄만 움직이고, 끝나면 기다리는 화면이 남지 않는다", () => {
+    const videos = [
+      { videoId: "a", state: "DONE" as const },
+      { videoId: "b", state: "ANALYZING" as const },
+      { videoId: "c", state: "PENDING" as const },
+    ];
+    const strips = () =>
+      [...document.querySelectorAll<HTMLElement>(".film-strip")].map((e) => e.style.animationPlayState);
+    const view = (p: Partial<Parameters<typeof ResultView>[0]>) => (
+      <ResultView result={null} stage={undefined} videos={videos} demo={false} onReset={() => {}} {...p} />
+    );
+    const { rerender, unmount } = render(view({}), { wrapper });
+    expect(strips()).toEqual(["paused", "running", "paused"]);
+    expect(document.title).toContain("1/3편 분석");
+
+    rerender(view({ timedOut: true }));
+    expect(strips()).not.toContain("running");
+
+    rerender(view({ result: osakaDemoResult("j"), stage: "PARTIAL_LIVE" }));
+    expect(strips()).not.toContain("running");
+    fireEvent.transitionEnd(screen.getByTestId("waiting-stage"));
+    expect(screen.queryByTestId("waiting-stage")).toBeNull();
+    expect(document.title).toContain("장소");
+    unmount();
+    expect(document.title).not.toContain("장소");
+
+    // 확정 장소 없이 끝난 경우·저장된 결과는 처음부터 띄우지 않는다
+    render(view({ result: { ...osakaDemoResult("j"), places: [] }, stage: "FINAL" }), { wrapper });
+    expect(screen.queryByTestId("waiting-stage")).toBeNull();
+  });
 });

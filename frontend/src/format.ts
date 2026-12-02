@@ -92,6 +92,12 @@ export function formatRating(aspect: RatingAspect, r: RatingCount): string | nul
 /** YouTube 썸네일. 영상 ID로 만들 수 있어 응답 필드가 필요 없다. */
 export const thumbnailUrl = (videoId: string) => `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
 
+/** 유튜브가 영상마다 뽑아 둔 실제 장면들(대표 이미지 + 자동 장면 3장). */
+export const frameUrls = (videoId: string) => [
+  thumbnailUrl(videoId),
+  ...[1, 2, 3].map((n) => `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hq${n}.jpg`),
+];
+
 /** 필터 칩용 짧은 종류 이름. "기타"는 칩으로 두지 않는다(전체에만 포함). */
 export const KIND_FILTERS: readonly Category[] = ["RESTAURANT", "CAFE", "ATTRACTION"];
 export const CATEGORY_SHORT: Record<Category, string> = {
