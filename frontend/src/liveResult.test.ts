@@ -59,6 +59,14 @@ describe("liveResult", () => {
     expect(s.order).toEqual(["b", "a"]);
   });
 
+  it("FINAL이 되면 쌓인 강조와 새 평가 수를 지운다", () => {
+    let s = initLive([place("a", 1)], "PARTIAL_LIVE");
+    s = advanceLive(s, [place("a", 1, 1), place("b", 2)], "PARTIAL_LIVE");
+    expect(s.fresh).toEqual(["b", "a"]);
+    s = advanceLive(s, [place("a", 1, 2), place("b", 2)], "FINAL");
+    expect(s).toMatchObject({ fresh: [], newRatings: 0 });
+  });
+
   it("장소는 그대로이고 단계만 FINAL로 바뀌어도 정렬한다", () => {
     const places = [place("a", 2), place("b", 1)];
     const s = initLive(places, "PARTIAL_LIVE");

@@ -78,7 +78,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
     <li
       ref={setRef}
       className={`border-l-4 transition-colors ${pop ? "card-pop" : ""} ${
-        selected ? "border-accent bg-white" : fresh ? "border-fresh bg-sky-50/70" : "border-transparent bg-white hover:bg-stone-50"
+        selected ? "border-l-accent bg-white" : fresh ? "border-l-fresh bg-sky-50/70" : "border-l-transparent bg-white hover:bg-stone-50"
       }`}
     >
       <button

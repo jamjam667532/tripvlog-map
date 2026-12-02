@@ -21,7 +21,7 @@ const MAP_ID = (import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string | undefined) |
 
 // 장소가 나오기 전: 어느 도시도 가리키지 않는 넓은 지도
 const WIDE = { center: { lat: 25, lng: 120 }, zoom: 3 };
-const WIDE_BESIDE_PANEL = { center: { lat: 22, lng: 80 }, zoom: 3 }; // 왼쪽 패널이 가린 만큼 옮긴 것
+const FOCUS_ZOOM = 15; // 고른 장소는 겹친 핀이 어느 정도 풀리되 주변 동네가 보일 만큼만 가까이
 const FADE_MS = 280;
 
 /** 넓은 지도를 잠깐 흐리고 도시로 옮긴 뒤, 지도 조각이 다 오면 다시 보인다(중간 확대 단계의 뿌연 조각을 감춘다). */
@@ -50,17 +50,21 @@ function FitAndFocus({ fitPlaces, places, selectedId, fitKey, easeIn }: Omit<Pro
     const firstFit = fittedFor.current === null;
     fittedFor.current = fitKey;
     const { clientWidth: w, clientHeight: h } = map.getDiv() as HTMLElement;
-    // 데스크톱은 왼쪽 패널, 모바일은 아래 시트가 가리는 만큼 비운다
-    const wide = window.matchMedia("(min-width: 1024px)").matches;
-    const to = cameraFor(points, w, h, { top: 56, right: 48, bottom: wide ? 48 : h * 0.46 + 24, left: wide ? 484 : 48 });
+    const to = cameraFor(points, w, h, { top: 56, right: 48, bottom: 48, left: 48 });
     if (firstFit && easeIn) moveWithFade(map, to);
     else map.moveCamera(to);
   }, [map, coords, fitKey, easeIn]);
 
+  // 고를 때 한 번만 옮긴다(진행 중 새 응답이 와도 사용자가 움직인 지도를 되돌리지 않게)
+  const focused = useRef<string | null>(null);
   useEffect(() => {
-    if (!map || !selectedId) return;
+    if (!map || focused.current === selectedId) return;
+    focused.current = selectedId;
     const p = places.find((x) => x.placeId === selectedId);
-    if (p) map.panTo({ lat: p.lat, lng: p.lng });
+    if (!p) return;
+    const center = { lat: p.lat, lng: p.lng };
+    if ((map.getZoom() ?? 0) < FOCUS_ZOOM) map.moveCamera({ center, zoom: FOCUS_ZOOM });
+    else map.panTo(center);
   }, [map, places, selectedId]);
 
   return null;
@@ -71,9 +75,7 @@ export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshI
   const [initial] = useState<Camera>(() =>
     fitPlaces[0]
       ? { center: { lat: fitPlaces[0].lat, lng: fitPlaces[0].lng }, zoom: 13 }
-      : window.matchMedia?.("(min-width: 1024px)").matches
-        ? WIDE_BESIDE_PANEL
-        : WIDE,
+      : WIDE,
   );
 
   if (!API_KEY) {
@@ -86,7 +88,7 @@ export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshI
 
   return (
     <APIProvider apiKey={API_KEY} language="ko" region="KR">
-      <Map mapId={MAP_ID} defaultCenter={initial.center} defaultZoom={initial.zoom} gestureHandling="greedy" className="h-full w-full">
+      <Map mapId={MAP_ID} defaultCenter={initial.center} defaultZoom={initial.zoom} gestureHandling="greedy" mapTypeControl={false} streetViewControl={false} fullscreenControl={false} cameraControl={false} zoomControl clickableIcons={false} className="h-full w-full">
         {places.map((p) => {
           const on = p.placeId === selectedId;
           const fresh = freshIds.has(p.placeId);
@@ -95,7 +97,7 @@ export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshI
               key={p.placeId}
               position={{ lat: p.lat, lng: p.lng }}
               title={`${p.rank}. ${p.name}`}
-              zIndex={on ? 1000 : fresh ? 500 : 100 - p.rank}
+              zIndex={on ? 1000 : (fresh ? 500 : 100) - p.rank}
               onClick={() => onSelect(p.placeId)}
             >
               {/* Pin 컴포넌트는 만든 뒤 색·크기 변경이 반영되지 않아 직접 그린다 */}

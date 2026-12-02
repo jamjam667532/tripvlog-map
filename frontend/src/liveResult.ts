@@ -58,10 +58,11 @@ export function advanceLive(prev: LiveState, places: ResultPlace[], stage: Resul
     order,
     revisions: Object.fromEntries(places.map((p) => [p.placeId, p.revision ?? 0])),
     // 처음 받은 장소들은 "새로" 나온 게 아니다(비교할 화면이 없었다). 이미 장소가 보이던 뒤에 생긴 것만 강조
-    fresh: [
+    // 최종 결과에서는 거의 다 바뀐 셈이라 강조가 뜻이 없다
+    fresh: sortNow ? [] : [
       ...new Set([...prev.fresh.filter((id) => present.has(id)), ...(prev.order.length ? added : []), ...updated]),
     ],
-    newRatings: prev.newRatings + updated.filter((id) => hasRating(places, id)).length,
+    newRatings: sortNow ? 0 : prev.newRatings + updated.filter((id) => hasRating(places, id)).length,
     finalSorted: prev.finalSorted || sortNow,
   };
 }
