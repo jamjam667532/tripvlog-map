@@ -19,6 +19,7 @@ import { PreferenceFields } from "./JobForm";
 import JobProgress from "./JobProgress";
 import MapPanel from "./MapPanel";
 import PlaceCard from "./PlaceCard";
+import WaitingStage from "./WaitingStage";
 
 /** 로그인 작업이 끝났을 때만: 스타일·동행을 바꿔 순위만 다시 받는다(저장 안 함). */
 export interface RerankControls {
@@ -150,11 +151,45 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
         : null;
   const videosDone = videos.filter((v) => v.state === "DONE" || v.state === "FAILED" || v.state === "SKIPPED").length;
 
+  // 기다리는 화면: 장소가 나오면 지도가 뜰 틈을 덮었다가(delay) 흐려지고, 다 사라지면 뗀다
+  const waiting = !hasPlaces && !(result && !live);
+  const [stageOn, setStageOn] = useState(waiting);
+
+  // 다른 탭을 보다가도 알 수 있게 탭 제목에 실제 진행을 적는다
+  const tabTitle = hasPlaces
+    ? `장소 ${places.length}곳${live ? " · 분석 중" : ""}`
+    : !waiting
+      ? "분석 완료"
+      : videos.length
+        ? `${videosDone}/${videos.length}편 분석`
+        : "영상 고르는 중";
+  useEffect(() => {
+    const before = document.title;
+    document.title = `${tabTitle} | tripvlog-map`;
+    return () => {
+      document.title = before;
+    };
+  }, [tabTitle]);
+
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden">
       <div className="absolute inset-0 bg-map">
         <MapPanel places={visible} selectedId={selectedId} freshIds={freshIds} fitKey={`${kind}|${tag}|${area}`} onSelect={select} />
       </div>
+
+      {stageOn && (
+        <div
+          data-testid="waiting-stage"
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && !waiting) setStageOn(false);
+          }}
+          className={`pointer-events-none absolute inset-x-0 top-0 bottom-[46%] transition-[opacity,visibility] duration-700 motion-reduce:transition-none lg:bottom-0 ${
+            collapsed ? "" : "lg:left-[452px]"
+          } ${waiting ? "" : "invisible opacity-0 delay-700"}`}
+        >
+          <WaitingStage videos={videos} paused={timedOut || !waiting} />
+        </div>
+      )}
 
       {collapsed && (
         <button
