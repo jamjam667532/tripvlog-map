@@ -1,5 +1,6 @@
 // 결과가 아직 없을 때 결과 패널 자리에 들어가는 진행 상황. 지도는 뒤에 그대로 깔려 있다.
 import { thumbnailUrl, VIDEO_STATE_LABEL } from "../format";
+import FilmBand from "./FilmBand";
 import type { GetJobResponse, VideoProgress, VideoState } from "../types";
 
 interface Props {
@@ -15,29 +16,15 @@ const BADGE: Record<VideoState, string> = {
   SKIPPED: "bg-stone-100 text-stone-600",
 };
 
-/** 구간 진행 칸 (done/total). 구간은 동시에 분석되므로 위치 대신 끝난 칸 수만 보여 준다(가짜 API 제안 필드). */
-export function SegmentCells({ segments }: { segments: NonNullable<VideoProgress["segments"]> }) {
-  return (
-    <div className="flex gap-1" role="img" aria-label={`구간 ${segments.total}개 중 ${segments.done}개 분석`}>
-      {Array.from({ length: segments.total }, (_, i) => (
-        <span
-          key={i}
-          className={`h-1 flex-1 rounded-full transition-colors duration-500 ${i < segments.done ? "bg-accent" : "bg-stone-200"}`}
-        />
-      ))}
-    </div>
-  );
-}
-
 /** 영상 한 줄: 썸네일 + 제목·채널(없으면 "영상 N") + 상태. */
-export function VideoRow({ video, index }: { video: VideoProgress; index: number }) {
+export function VideoRow({ video, index, paused }: { video: VideoProgress; index: number; paused: boolean }) {
   return (
     <li className="flex items-center gap-3 py-2.5">
       <img src={thumbnailUrl(video.videoId)} alt="" loading="lazy" className="h-[63px] w-28 shrink-0 rounded-lg bg-stone-200 object-cover" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="truncate text-sm text-stone-900">{video.title ?? `영상 ${index + 1}`}</p>
         {video.channelTitle && <p className="truncate text-xs text-stone-600">{video.channelTitle}</p>}
-        {video.segments && <SegmentCells segments={video.segments} />}
+        <FilmBand video={video} paused={paused} className="mt-0.5 h-3 w-full" />
       </div>
       <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${BADGE[video.state]}`}>
         {VIDEO_STATE_LABEL[video.state]}
@@ -78,7 +65,7 @@ export default function JobProgress({ job, timedOut }: Props) {
       {videos.length > 0 && (
         <ul className="flex flex-col divide-y divide-stone-100">
           {videos.map((v, i) => (
-            <VideoRow key={v.videoId} video={v} index={i} />
+            <VideoRow key={v.videoId} video={v} index={i} paused={timedOut} />
           ))}
         </ul>
       )}

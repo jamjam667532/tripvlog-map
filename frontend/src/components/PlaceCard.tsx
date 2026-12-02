@@ -26,6 +26,8 @@ interface Props {
   onSelect: (placeId: string) => void;
   /** 결정 0014: Google 장소 사진을 불러올지(시연 모드의 가짜 장소 ID에서는 끈다). */
   photos?: boolean;
+  /** 새로 나올 때 튀어나오는 동작 */
+  pop?: boolean;
 }
 
 const ASPECTS: RatingAspect[] = ["taste", "price", "wait", "service"];
@@ -46,7 +48,7 @@ function byVideo(evidence: EvidenceLink[]): { videoId: string; channelId: string
 }
 
 const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
-  { place, selected, fresh, live, sourceLabel, onSelect, photos = false },
+  { place, selected, fresh, live, sourceLabel, onSelect, photos = false, pop = false },
   ref,
 ) {
   // 카드가 화면에 들어왔을 때만 사진 1장을 부른다(비용)
@@ -75,7 +77,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
   return (
     <li
       ref={setRef}
-      className={`border-l-4 transition-colors ${
+      className={`border-l-4 transition-colors ${pop ? "card-pop" : ""} ${
         selected ? "border-accent bg-white" : fresh ? "border-fresh bg-sky-50/70" : "border-transparent bg-white hover:bg-stone-50"
       }`}
     >
