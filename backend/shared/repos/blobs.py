@@ -6,6 +6,7 @@ from botocore.exceptions import ClientError
 from pydantic import BaseModel
 
 from shared.schemas.base import CamelModel
+from shared.settings import Settings
 
 if TYPE_CHECKING:
     from mypy_boto3_s3.client import S3Client
@@ -20,9 +21,13 @@ def analysis_key(video_id: str, version: str, part: AnalysisPart) -> str:
     return f"analysis/{video_id}/{version}/{part}.json"
 
 
-def highlight_key(video_id: str, version: str, highlight_version: str) -> str:
-    """카드 한 줄 평(결정 0015). 해석 버전과 한 줄 평 버전을 함께 건다."""
-    return f"analysis/{video_id}/{version}/highlight-{highlight_version}.json"
+def observation_key(video_id: str, analysis_version: str, s: Settings) -> str:
+    return analysis_key(video_id, s.observation_version or analysis_version, "observation")
+
+
+def highlight_key(video_id: str, version: str, highlight_version: str, analyzed_at: int) -> str:
+    """카드 한 줄 평(결정 0015). 다시 해석되면(결정 0016) 새로 만들게 분석 시각도 건다."""
+    return f"analysis/{video_id}/{version}/highlight-{highlight_version}-{analyzed_at}.json"
 
 
 def result_key(job_id: str) -> str:

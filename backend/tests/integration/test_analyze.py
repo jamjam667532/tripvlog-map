@@ -1,6 +1,8 @@
 """claim·observe·interpret 핸들러: 선점·재사용·대기, 관찰·해석 S3 저장, 실패 기록."""
 
+from collections.abc import Sequence
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
@@ -8,6 +10,7 @@ from functions.claim import handler as claim_fn
 from functions.interpret import handler as interpret_fn
 from functions.observe import handler as observe_fn
 from shared.clients.errors import InvalidModelOutput
+from shared.clients.gemini import Observation
 from shared.repos import Repos, with_refs
 from shared.schemas.events import ClaimOutput, FailOutput, VideoTask
 from shared.schemas.interpretation import InterpretationResult
@@ -177,3 +180,83 @@ def test_new_analysis_version_reuses_observation_of_observation_version(
     assert gemini.calls == {V1: 1}  # 재사용
     va = repos.video_analysis.get(V1, VERSION)
     assert va is not None and va.usage.gemini_tokens == 1000  # 재사용분은 0으로 더해진다
+
+
+# ── 빠진 구간 채우기 (결정 0016) ──
+
+
+def _partial(repos: Repos, settings: Settings) -> JobItem:
+    """구간 하나가 빠진 채 끝난(DONE) 영상."""
+    job = _job_with_video(repos)
+    claim_fn.run(_task(job).model_dump(mode="json"), claim_fn.Deps(settings, repos, lambda: NOW))
+    part = osaka_observation().model_copy(update={"missing_segments": [(600, 700)]})
+    _analyze(
+        repos, settings, job, FakeGemini({V1: part}), FakeBedrock({V1: osaka_interpretation()})
+    )
+    return job
+
+
+def _later(settings: Settings, repos: Repos, minutes: int = 31) -> claim_fn.Deps:
+    return claim_fn.Deps(settings, repos, lambda: NOW + timedelta(minutes=minutes))
+
+
+def test_gap_reopens_done_analysis_after_cooldown(repos: Repos, settings: Settings) -> None:
+    _partial(repos, settings)
+    a, b = _job_with_video(repos), _job_with_video(repos)
+    assert _claim(a, _later(settings, repos, 5)).decision == "REUSE"  # 방금 시도했다
+    deps = _later(settings, repos)
+    assert _claim(a, deps).decision == "ANALYZE"
+    assert _claim(b, deps).decision == "WAIT"  # 한 작업만 채운다
+    item = repos.video_analysis.get(V1, VERSION)
+    assert item is not None and item.status == "ANALYZING" and item.interpretation_s3_key
+
+
+def test_fill_sees_only_the_gap_and_keeps_old_clues(repos: Repos, settings: Settings) -> None:
+    _partial(repos, settings)
+    job, deps = _job_with_video(repos), _later(settings, repos)
+    _claim(job, deps)
+    found = osaka_observation().model_copy(update={"clues": osaka_observation().clues[:1]})
+    gemini = FakeGemini({V1: found})
+    out = observe_fn.run(_task(job), observe_fn.Deps(settings, repos, gemini, deps.clock))
+    assert [list(b or []) for b in gemini.bounds] == [[(600, 700)]]
+    stored = repos.blobs.get_model(out.observation_s3_key, ObservationResult)
+    n = len(osaka_observation().clues)
+    assert stored.clues[:n] == osaka_observation().clues and len(stored.clues) == n + 1
+    assert stored.missing_segments == []
+    repos.video_analysis.record_step(
+        V1, VERSION, job_id=str(job.job_id), now=0, lease_sec=1, interpretation_s3_key="k"
+    )
+    repos.video_analysis.mark_done(V1, VERSION, job_id=str(job.job_id), now=deps.clock())
+    again = _job_with_video(repos)
+    assert _claim(again, _later(settings, repos, 120)).decision == "REUSE"  # 다 채웠다
+
+
+def test_failed_fill_keeps_the_stored_observation(repos: Repos, settings: Settings) -> None:
+    _partial(repos, settings)
+    job, deps = _job_with_video(repos), _later(settings, repos)
+    _claim(job, deps)
+    out = observe_fn.run(_task(job), observe_fn.Deps(settings, repos, FakeGemini({}), deps.clock))
+    stored = repos.blobs.get_model(out.observation_s3_key, ObservationResult)
+    assert stored.clues == osaka_observation().clues
+    assert stored.missing_segments == [(600, 700)] and stored.fill_attempts == 1
+
+
+def test_fill_attempt_is_recorded_before_gemini_is_called(repos: Repos, settings: Settings) -> None:
+    """Lambda가 죽거나 예상 못 한 예외가 나도 시도 횟수가 남고, 영상은 실패하지 않는다."""
+    _partial(repos, settings)
+    job, deps = _job_with_video(repos), _later(settings, repos)
+    _claim(job, deps)
+    seen: list[int] = []
+
+    class Boom(FakeGemini):
+        def observe(
+            self, video_id: str, bounds: Sequence[tuple[int, int]] | None = None
+        ) -> Observation:
+            key = f"analysis/{V1}/{VERSION}/observation.json"
+            seen.append(repos.blobs.get_model(key, ObservationResult).fill_attempts)
+            raise RuntimeError("unexpected")
+
+    out = observe_fn.run(_task(job), observe_fn.Deps(settings, repos, Boom({}), deps.clock))
+    stored = repos.blobs.get_model(out.observation_s3_key, ObservationResult)
+    assert seen == [1] and stored.fill_attempts == 1
+    assert stored.clues == osaka_observation().clues

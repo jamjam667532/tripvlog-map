@@ -110,9 +110,13 @@ class FakeGemini:
     def __init__(self, observations: Mapping[str, ObservationResult]) -> None:
         self._observations = observations
         self.calls: Counter[str] = Counter()
+        self.bounds: list[Sequence[tuple[int, int]] | None] = []
         self._lock = threading.Lock()
 
-    def observe(self, video_id: str) -> Observation:
+    def observe(
+        self, video_id: str, bounds: Sequence[tuple[int, int]] | None = None
+    ) -> Observation:
+        self.bounds.append(bounds)
         with self._lock:
             self.calls[video_id] += 1
         obs = self._observations.get(video_id)

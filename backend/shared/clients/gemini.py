@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+import httpx
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -45,7 +46,11 @@ class Observation:
 
 
 class GeminiObserver(Protocol):
-    def observe(self, video_id: str) -> Observation: ...
+    def observe(
+        self, video_id: str, bounds: Sequence[tuple[int, int]] | None = None
+    ) -> Observation:
+        """bounds가 있으면 그 구간(초)만 본다(구간 관찰기). 통째 관찰기는 무시한다."""
+        ...
 
 
 def _config(
@@ -113,6 +118,12 @@ def _generate(
                 "gemini call failed: model=%s video=%s status=%s", model, video_id, e.code
             )
             raise ExternalApiError("gemini", getattr(e, "code", None)) from None
+        except httpx.HTTPError as e:
+            # 시간 초과·연결 끊김은 APIError가 아니다. 구간 하나의 실패로 다룬다
+            logger.warning(
+                "gemini call failed: model=%s video=%s error=%s", model, video_id, type(e).__name__
+            )
+            raise ExternalApiError("gemini", None, type(e).__name__) from None
         usage = getattr(resp, "usage_metadata", None)
         tokens += int(getattr(usage, "total_token_count", 0) or 0)
         output = int(getattr(usage, "candidates_token_count", 0) or 0)
@@ -158,7 +169,9 @@ class GeminiYouTubeObserver:
     def __repr__(self) -> str:
         return f"GeminiYouTubeObserver(model={self._model!r})"
 
-    def observe(self, video_id: str) -> Observation:
+    def observe(
+        self, video_id: str, bounds: Sequence[tuple[int, int]] | None = None
+    ) -> Observation:
         clip = self._clip_sec
         contents = _video_content(video_id, start=0 if clip else None, end=clip)
         reply = _generate(self._client, self._model, contents, self._config, video_id, None)
@@ -321,7 +334,9 @@ class SegmentedObserver:
             )
         except (ExternalApiError, InvalidModelOutput) as e:
             seg.failed = True
-            seg.retryable = isinstance(e, ExternalApiError) and e.status in RETRYABLE_STATUS
+            seg.retryable = isinstance(e, ExternalApiError) and (
+                e.status is None or e.status in RETRYABLE_STATUS  # None: 시간 초과·연결 끊김
+            )
             logger.warning(
                 "segment failed: video=%s segment=%d-%d model=%s error=%s status=%s",
                 video_id,
@@ -340,12 +355,15 @@ class SegmentedObserver:
         few = len(reply.result.clues) < self._min_per_min * minutes
         return few or reply.output_tokens < median_out * self._thin_ratio
 
-    def observe(self, video_id: str) -> Observation:
+    def observe(
+        self, video_id: str, bounds: Sequence[tuple[int, int]] | None = None
+    ) -> Observation:
         began = self._clock()
         duration = self._duration_of(video_id)
         if not duration:
             raise ExternalApiError("gemini-duration", None)  # 길이를 모르면 구간을 못 나눈다
-        segs = [_Segment(s, e, []) for s, e in segment_bounds(duration, self._segment_sec)]
+        wanted = segment_bounds(duration, self._segment_sec) if bounds is None else bounds
+        segs = [_Segment(s, e, []) for s, e in wanted]
 
         first = [
             self._pool.submit(self._call, video_id, seg, self._pick_model(), duration)
@@ -375,9 +393,10 @@ class SegmentedObserver:
         if not any(replies):
             logger.warning("all %d segments failed: video=%s", len(segs), video_id)
             raise InvalidModelOutput("gemini", MAX_ATTEMPTS)
-        if lost := sum(not r for r in replies):
+        lost = [(g.start, g.end) for g, r in zip(segs, replies, strict=True) if not r]
+        if lost:
             logger.warning(
-                "observation incomplete: video=%s missing=%d/%d", video_id, lost, len(segs)
+                "observation incomplete: video=%s missing=%d/%d", video_id, len(lost), len(segs)
             )
         seen: set[tuple[int, str, str]] = set()
         clues: list[Clue] = []
@@ -389,4 +408,5 @@ class SegmentedObserver:
                         clues.append(c)
         clues.sort(key=lambda c: c.start_sec)
         tokens = sum(r.tokens for rs in replies for r in rs)
-        return Observation(ObservationResult(video_id=video_id, clues=clues), tokens)
+        result = ObservationResult(video_id=video_id, clues=clues, missing_segments=lost)
+        return Observation(result, tokens)

@@ -4,10 +4,12 @@
 입력 VideoTask → 관찰 결과를 S3 analysis/{videoId}/{관찰 버전}/observation.json에 쓰고 키만 준다.
 관찰 버전(OBSERVATION_VERSION)의 결과가 이미 있으면 Gemini를 부르지 않고 그것을 쓴다
 (해석만 바뀐 분석 버전에서 관찰을 다시 하지 않는다).
+빠진 구간이 기록돼 있으면 그 구간만 보고 합친다. 실패하면 있던 결과를 그대로 쓴다(결정 0016).
 검증 실패 재요청은 클라이언트가 1회 한다. 그래도 실패하면 예외 → Step Functions Catch → claim(fail).
 Gemini 전역 동시 호출 수는 이 Lambda의 예약 동시성으로 제한한다(M5).
 """
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,10 +23,13 @@ from shared.clients.gemini import (
     SegmentedObserver,
 )
 from shared.clients.secrets import SECRET_GEMINI, get_secret
-from shared.repos import Repos, analysis_key, with_metrics
+from shared.repos import Repos, observation_key, with_metrics
+from shared.rules.observation_fill import failed_fill, merge_fill, should_fill
 from shared.schemas.events import ObserveOutput, VideoTask
 from shared.schemas.observation import ObservationResult
 from shared.settings import Settings, require
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -35,14 +40,44 @@ class Deps:
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
 
 
-def run(event: VideoTask, deps: Deps) -> ObserveOutput:
-    version = deps.settings.observation_version or event.analysis_version
-    key = analysis_key(event.video_id, version, "observation")
+def _fill(video_id: str, key: str, stored: ObservationResult, deps: Deps) -> int:
+    """빠진 구간만 다시 본다. 실패해도 있던 단서는 잃지 않는다. 쓴 토큰 수를 돌려준다."""
+    # 시도를 먼저 남긴다: Lambda가 시간 초과로 죽어도 3번·30분 제한이 지켜진다
+    merged = failed_fill(stored, int(deps.clock().timestamp()))
+    deps.repos.blobs.put_model(key, merged)
     tokens = 0
-    if deps.repos.blobs.find_model(key, ObservationResult) is None:
+    try:
+        new = deps.gemini.observe(video_id, stored.missing_segments)
+    except Exception as e:  # 어떤 실패도 끝난 영상을 실패로 만들지 않는다. 원문은 남기지 않는다
+        logger.warning("observation fill failed: video=%s error=%s", video_id, type(e).__name__)
+    else:
+        tokens = new.tokens
+        merged = merge_fill(stored, new.result, int(deps.clock().timestamp()))
+        deps.repos.blobs.put_model(key, merged)
+    # Lambda 기본 로그 수준(WARNING)에서 보이게
+    logger.warning(
+        "observation fill: video=%s missing=%d->%d attempt=%d",
+        video_id,
+        len(stored.missing_segments),
+        len(merged.missing_segments),
+        merged.fill_attempts,
+    )
+    return tokens
+
+
+def run(event: VideoTask, deps: Deps) -> ObserveOutput:
+    key = observation_key(event.video_id, event.analysis_version, deps.settings)
+    tokens = 0
+    stored = deps.repos.blobs.find_model(key, ObservationResult)
+    if stored is None:
         observation = deps.gemini.observe(event.video_id)
-        deps.repos.blobs.put_model(key, observation.result)
+        result = observation.result
+        if result.missing_segments:
+            result = result.model_copy(update={"tried_at": int(deps.clock().timestamp())})
+        deps.repos.blobs.put_model(key, result)
         tokens = observation.tokens
+    elif should_fill(stored, int(deps.clock().timestamp())):
+        tokens = _fill(event.video_id, key, stored, deps)
     now = deps.clock()
     deps.repos.video_analysis.record_step(
         event.video_id,

@@ -88,6 +88,33 @@ class VideoAnalysisRepo:
                 return "WAIT"
         return "WAIT"
 
+    def reopen(self, video_id: str, version: str, *, job_id: str, now: int, lease_sec: int) -> bool:
+        """끝난(DONE) 분석을 다시 연다(빠진 구간 채우기, 결정 0016). 먼저 연 작업만 True."""
+        current = self.get(video_id, version)
+        if current is None or current.status != "DONE":
+            return False
+        opened = VideoAnalysisItem.model_validate(
+            current.model_copy(
+                update={
+                    "status": "ANALYZING",
+                    "lock_owner": job_id,
+                    "lease_until": now + lease_sec,
+                }
+            ).model_dump()
+        )
+        try:
+            self._table.put_item(
+                Item=to_item(opened),
+                ConditionExpression="#s = :done",
+                ExpressionAttributeNames={"#s": "status"},
+                ExpressionAttributeValues={":done": "DONE"},
+            )
+        except ClientError as e:
+            if is_conditional_failure(e):
+                return False
+            raise
+        return True
+
     def _update_owned(
         self,
         video_id: str,
