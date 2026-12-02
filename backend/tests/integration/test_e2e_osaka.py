@@ -6,7 +6,8 @@ POST /public/jobs → (Step Functions 흉내) collect → claim·observe·interp
 
 import json
 import uuid
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
 
@@ -19,8 +20,10 @@ from functions.collect import handler as collect_fn
 from functions.interpret import handler as interpret_fn
 from functions.match import handler as match_fn
 from functions.observe import handler as observe_fn
+from shared.clients.errors import ExternalApiError
 from shared.repos import Repos
 from shared.schemas.api import GetJobResponse
+from shared.schemas.highlight import HighlightProposal, HighlightTask
 from shared.schemas.interpretation import InterpretationResult
 from shared.schemas.observation import ObservationResult
 from shared.schemas.places import GeoPoint, PlaceHit
@@ -229,3 +232,53 @@ def test_second_job_reuses_analysis_without_ai_calls(
     assert w.bedrock.calls == {V1: 1, V2: 1}
     assert [s for s in run.steps if not s.startswith("claim")] == []  # 전부 REUSE
     assert fetch(deps, second, token)["result"]["places"][0]["channels"]["visited"] == 2
+
+
+class FakeHighlighter:
+    """장소마다 첫 발화를 그대로 고른다. fail이면 게이트웨이 오류."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+        self.calls = 0
+
+    def propose(self, tasks: Sequence[HighlightTask]) -> list[HighlightProposal]:
+        self.calls += 1
+        if self.fail:
+            raise ExternalApiError("llm-gateway", 500)
+        return [HighlightProposal(id=t.id, quote_index=0, text=t.quotes[0]) for t in tasks]
+
+
+def _run_with(
+    repos: Repos, settings: Settings, videos: dict[str, Any], h: FakeHighlighter
+) -> dict[str, Any]:
+    w = make_world([V1, V2], videos)
+    deps, job_id, token = submit(repos, settings, w)
+    p = pipeline(repos, settings, w)
+    p.aggregate = replace(p.aggregate, highlighter=h)
+    p.run(job_id)
+    return fetch(deps, job_id, token)
+
+
+def test_highlight_is_made_once_per_video_and_reused(
+    repos: Repos, settings: Settings, two_videos: dict[str, Any]
+) -> None:
+    """결정 0015: 카드 한 줄 평. 다음 검색은 저장된 것을 쓴다(Bedrock 호출 없음)."""
+    h = FakeHighlighter()
+    first = _run_with(repos, settings, two_videos, h)
+    place = first["result"]["places"][0]
+    assert place["highlight"]["text"]
+    assert place["highlight"]["videoId"] in {V1, V2}
+    calls = h.calls
+    assert calls > 0
+
+    again = _run_with(repos, settings, two_videos, h)
+    assert again["result"]["places"][0]["highlight"] == place["highlight"]
+    assert h.calls == calls
+
+
+def test_highlight_failure_never_fails_the_job(
+    repos: Repos, settings: Settings, two_videos: dict[str, Any]
+) -> None:
+    body = _run_with(repos, settings, two_videos, FakeHighlighter(fail=True))
+    assert body["status"] == "SUCCEEDED" and body["result"]["places"]
+    assert all("highlight" not in p for p in body["result"]["places"])
