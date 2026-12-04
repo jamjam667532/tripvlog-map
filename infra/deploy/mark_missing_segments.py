@@ -64,16 +64,23 @@ def main() -> None:
     only = args[1] if len(args) == 2 and args[0] == "--only" else None
     if args and only is None:
         sys.exit(__doc__)
-    if only and only not in VIDEOS.split():
-        sys.exit(f"목록에 없는 영상입니다: {only}")
+    ids = [row.split()[0] for row in VIDEOS.split("\n") if row.strip()]
+    if only is not None and only not in ids:  # 빈 값·구간 문자열도 여기서 거절한다
+        sys.exit(f"목록에 없는 영상입니다: {only!r}")
     marked = failed = 0
     for row in VIDEOS.split("\n"):
         if not row.strip():
             continue
         video, segs = row.split()
-        if only and video != only:
+        if only is not None and video != only:
             continue
         base = f"s3://{BUCKET}/analysis/{video}/{PREFIX}/observation"
+        # ETag를 본문보다 먼저 받는다: 그사이 바뀌면 ETag가 옛 것이라 쓰기가 거절된다
+        head = aws(
+            *("s3api", "head-object", "--bucket", BUCKET, "--output", "json"),
+            *("--key", f"analysis/{video}/{PREFIX}/observation.json"),
+        )
+        etag = json.loads(head)["ETag"] if head else None
         raw = aws("s3", "cp", f"{base}.json", "-")
         if raw is None:
             print("읽기실패", video)
@@ -106,8 +113,20 @@ def main() -> None:
             print("백업실패", video, "→ 바꾸지 않음")
             failed += 1
             continue
+        if etag is None:
+            print("읽기실패", video, "ETag 없음 → 바꾸지 않음")
+            failed += 1
+            continue
         new = json.dumps({**obs, "missing_segments": miss}, ensure_ascii=False)
-        done = aws("s3", "cp", "-", f"{base}.json", "--content-type", "application/json", stdin=new)
+        # 읽은 뒤 다른 곳(observe)이 바꿨으면 쓰지 않는다
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="") as f:
+            f.write(new)
+            f.flush()
+            done = aws(
+                *("s3api", "put-object", "--bucket", BUCKET, "--body", f.name),
+                *("--key", f"analysis/{video}/{PREFIX}/observation.json"),
+                *("--content-type", "application/json", "--if-match", etag),
+            )
         if done is None:
             print("쓰기실패", video)
             failed += 1
@@ -115,6 +134,8 @@ def main() -> None:
             print("표시함", video, miss)
             marked += 1
     print("완료" if apply else "미리 보기", marked, "/ 실패", failed)
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
