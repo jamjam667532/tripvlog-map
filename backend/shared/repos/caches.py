@@ -14,6 +14,7 @@ from shared.repos.dynamo import batch_get, from_item, is_conditional_failure, to
 from shared.schemas.items import (
     ChannelTasteCacheItem,
     CoordCacheItem,
+    RouteQuotaItem,
     VideoEmbeddingCacheItem,
     YoutubeQuotaItem,
     YoutubeSearchCacheItem,
@@ -171,11 +172,11 @@ class YoutubeCacheRepo:
         )
         self._table.put_item(Item=to_item(item))
 
-    def take_search_quota(self, day: str, *, limit: int, now: int) -> bool:
-        """오늘(UTC) search.list 호출 1회를 쓴다. 상한에 닿았으면 False(캐시만 쓴다)."""
+    def _take(self, pk: str, sk: str, *, limit: int, now: int) -> dict[str, Any] | None:
+        """카운터 1을 더한다. 상한에 닿았으면 None."""
         try:
             resp = self._table.update_item(
-                Key={"pk": f"QUOTA#{day}", "sk": "SEARCH"},
+                Key={"pk": pk, "sk": sk},
                 UpdateExpression="ADD #c :one SET expiresAt = :exp",
                 ConditionExpression="attribute_not_exists(#c) OR #c < :limit",
                 ExpressionAttributeNames={"#c": "count"},
@@ -184,7 +185,29 @@ class YoutubeCacheRepo:
             )
         except ClientError as e:
             if is_conditional_failure(e):
-                return False
+                return None
             raise
-        YoutubeQuotaItem.model_validate(from_item(resp["Attributes"]))
+        item: dict[str, Any] = from_item(resp["Attributes"])
+        return item
+
+    def take_search_quota(self, day: str, *, limit: int, now: int) -> bool:
+        """오늘(UTC) search.list 호출 1회를 쓴다. 상한에 닿았으면 False(캐시만 쓴다)."""
+        item = self._take(f"QUOTA#{day}", "SEARCH", limit=limit, now=now)
+        if item is None:
+            return False
+        YoutubeQuotaItem.model_validate(item)
+        return True
+
+    def take_route_quota(
+        self, day: str, job_id: str, *, per_job: int, per_day: int, now: int
+    ) -> bool:
+        """동선 요청 1회를 쓴다(결정 0017). 작업별·하루 전체 상한 중 하나라도 닿으면 False.
+
+        작업별 카운터를 먼저 올린다. 전체 상한에서 막히면 작업별 1회는 돌려받지 않는다(보수적).
+        """
+        for sk, limit in ((f"ROUTE#{job_id}", per_job), ("ROUTE", per_day)):
+            item = self._take(f"QUOTA#{day}", sk, limit=limit, now=now)
+            if item is None:
+                return False
+            RouteQuotaItem.model_validate(item)
         return True

@@ -18,6 +18,17 @@
   --color-line: #e7e5e4; /* 구분선 */
 }
 
+/* 동선 날짜 색(결정 0017). 핀·경로 선·탭이 같이 쓴다. 흰 글자를 올릴 수 있게 진하게 */
+:root {
+  --day-1: #2d5ba8;
+  --day-2: #c2561f;
+  --day-3: #2f7d4f;
+  --day-4: #7c3aed;
+  --day-5: #0e7490;
+  --day-6: #be185d;
+  --day-7: #8a6a00;
+}
+
 @layer base {
   body {
     background: var(--color-paper);
@@ -32,6 +43,17 @@
 }
 .card-pop {
   animation: card-pop 380ms cubic-bezier(0.2, 1.1, 0.4, 1) backwards;
+}
+.route-wait {
+  animation: route-wait 1.6s ease-in-out infinite; /* 진행률이 아니라 "기다리는 중" 표시 */
+}
+@keyframes route-wait {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
 }
 .pin-drop {
   animation: pin-drop 420ms cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
@@ -56,6 +78,7 @@
 @media (prefers-reduced-motion: reduce) {
   .film-strip,
   .card-pop,
+  .route-wait,
   .pin-drop {
     animation: none;
   }

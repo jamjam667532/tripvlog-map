@@ -20,7 +20,10 @@ import FilmBand from "./FilmBand";
 import { PreferenceFields } from "./JobForm";
 import JobProgress from "./JobProgress";
 import MapPanel from "./MapPanel";
+import MapsProvider from "./MapsProvider";
 import PlaceCard from "./PlaceCard";
+import type { RouteControls } from "../route";
+import RoutePanel from "./RoutePanel";
 
 /** 로그인 작업이 끝났을 때만: 스타일·동행을 바꿔 순위만 다시 받는다(저장 안 함). */
 export interface RerankControls {
@@ -39,6 +42,8 @@ interface Props {
   demo: boolean;
   onReset: () => void;
   rerank?: RerankControls;
+  /** 결정 0017: 끝난 작업에서만 동선을 만들 수 있다. */
+  route?: RouteControls;
 }
 
 function RerankBox({ rerank }: { rerank: RerankControls }) {
@@ -73,7 +78,15 @@ function RerankBox({ rerank }: { rerank: RerankControls }) {
   );
 }
 
-export default function ResultView({ result, stage, videos, job, timedOut = false, demo, onReset, rerank }: Props) {
+export default function ResultView(props: Props) {
+  return (
+    <MapsProvider>
+      <ResultScreen {...props} />
+    </MapsProvider>
+  );
+}
+
+function ResultScreen({ result, stage, videos, job, timedOut = false, demo, onReset, rerank, route }: Props) {
   const places = useMemo(() => result?.places ?? [], [result]);
   const live = stage === "PARTIAL_LIVE" || !result;
   const [kind, setKind] = useState<Category | null>(null);
@@ -84,6 +97,9 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
   const [collapsed, setCollapsed] = useState(false); // 데스크톱 패널 접기
   const [sheetFull, setSheetFull] = useState(false); // 모바일 시트 높이
   const cardRefs = useRef(new Map<string, HTMLLIElement>());
+  const [tab, setTab] = useState<"places" | "route">("places");
+  const [routeDay, setRouteDay] = useState<number | null>(1);
+  const [routeFocus, setRouteFocus] = useState<string | null>(null);
 
   // 새 응답이 오면 보던 순서를 지키면서 반영한다(렌더 중 파생 상태 갱신). 순위를 다시 받으면 그 순서로.
   const version = rerank?.version ?? 0;
@@ -143,6 +159,16 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
   }, []);
 
   const hasPlaces = places.length > 0;
+  const canRoute = !!route && hasPlaces && !live;
+  const routing = canRoute && tab === "route";
+  const plan = route?.plan ?? null;
+  // 새 동선을 받으면 1일차부터
+  const [planSeen, setPlanSeen] = useState(plan);
+  if (plan !== planSeen) {
+    setPlanSeen(plan);
+    setRouteDay(1);
+    setRouteFocus(null);
+  }
   // 강조(파란 핀·카드)를 끄는 안내. 평가가 붙은 장소가 있으면 그 수를, 아니면 새로 확인된 장소 수를
   const notice =
     state.newRatings > 0
@@ -177,7 +203,16 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
     <div className="relative min-h-0 flex-1 overflow-hidden">
       {/* 지도는 패널·시트가 가리지 않는 자리에만 둔다(Google 로고·약관 표시가 보이게) */}
       <div className={`absolute inset-x-0 top-0 bottom-[46%] bg-map lg:bottom-0 ${collapsed ? "" : "lg:left-[420px]"}`}>
-        <MapPanel places={shown} fitPlaces={visible} easeIn={reveal} selectedId={selectedId} freshIds={freshIds} fitKey={`${kind}|${tag}|${area}`} onSelect={select} />
+        <MapPanel
+          places={shown}
+          fitPlaces={routing ? places : visible}
+          easeIn={reveal}
+          selectedId={selectedId}
+          freshIds={freshIds}
+          fitKey={`${kind}|${tag}|${area}`}
+          onSelect={select}
+          route={routing && plan ? { plan, day: routeDay, focusId: routeFocus } : null}
+        />
       </div>
 
       {collapsed && (
@@ -239,6 +274,23 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
             </p>
           )}
 
+          {canRoute && (
+            <div role="tablist" aria-label="보기" className="grid grid-cols-2 rounded-md bg-stone-100 p-0.5">
+              {(["places", "route"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={`min-h-9 rounded text-sm ${tab === t ? "bg-white font-bold text-ink shadow-sm" : "text-stone-600"}`}
+                >
+                  {t === "places" ? `장소 ${places.length}곳` : "동선 만들기"}
+                </button>
+              ))}
+            </div>
+          )}
+
           {result && live && videos.length > 0 && (
             <div className="flex items-center gap-3" aria-label="영상별 진행">
               <ul className="flex gap-1">
@@ -256,7 +308,7 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
 
           {demo && <p className="hidden text-xs text-stone-600 lg:block">시연 데이터: 실제 관찰 문장을 옮겨 만든 오사카 예시예요. 좌표는 근사값.</p>}
 
-          {hasPlaces && (
+          {hasPlaces && !routing && (
             <>
               {/* 데스크톱은 줄바꿈으로 칩을 모두 보이고, 모바일은 가로 스크롤 + 오른쪽 흐림으로 뒤에 더 있음을 알린다 */}
               <div
@@ -301,10 +353,10 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
             </>
           )}
 
-          {rerank && hasPlaces && <RerankBox rerank={rerank} />}
+          {rerank && hasPlaces && !routing && <RerankBox rerank={rerank} />}
         </div>
 
-        {(notice || outOfRank) && hasPlaces && (
+        {(notice || outOfRank) && hasPlaces && !routing && (
           <div className="flex shrink-0 items-center justify-between gap-2 bg-fresh px-5 py-2 text-sm text-white">
             {notice ? (
               <button type="button" onClick={() => setLive((l) => ({ ...l, s: acknowledge(l.s) }))} className="text-left font-semibold">
@@ -321,7 +373,13 @@ export default function ResultView({ result, stage, videos, job, timedOut = fals
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto bg-white">
+        {/* 동선 탭은 숨겨도 남겨 둔다: 탭을 오가도 입력·결과가 그대로(저장은 하지 않는다) */}
+        {canRoute && (
+          <div className={`min-h-0 flex-1 overflow-y-auto bg-white ${routing ? "" : "hidden"}`}>
+            <RoutePanel places={places} route={route} demo={demo} day={routeDay} onDay={setRouteDay} onFocus={setRouteFocus} />
+          </div>
+        )}
+        <div className={`min-h-0 flex-1 overflow-y-auto bg-white ${routing ? "hidden" : ""}`}>
           {!hasPlaces && result && !live ? (
             <p className="p-6 text-center text-sm text-stone-700">
               영상은 분석했지만 지점을 확정한 장소가 없어요. 다른 도시로 찾아 보세요.

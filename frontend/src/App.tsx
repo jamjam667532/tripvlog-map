@@ -1,15 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api as defaultApi, ApiError, type Api, type JobAccess } from "./api";
 import HowItWorks from "./components/HowItWorks";
 import JobForm from "./components/JobForm";
 import ResultView, { type RerankControls } from "./components/ResultView";
+import type { Hotel, RouteControls, RoutePlan } from "./route";
 import TastePanel from "./components/TastePanel";
 import { createAuth, type AuthClient } from "./googleAuth";
 import { importKey, meKey } from "./queryKeys";
 import { clearJob, loadJob, saveJob, type StoredJob } from "./session";
-import { TERMINAL_STATUSES, type CreateJobRequest, type GetJobResponse, type RerankRequest } from "./types";
+import {
+  TERMINAL_STATUSES,
+  type CreateJobRequest,
+  type GetJobResponse,
+  type RerankRequest,
+  type RouteRequest,
+} from "./types";
 import { useAuth } from "./useAuth";
 
 const POLL_MS = 2000; // 진행 중 결과를 단계적으로 받는다(메모 답장 2번)
@@ -127,6 +134,34 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
       }
     : undefined;
 
+  // 결정 0017: 동선. 저장하지 않고(이 화면 메모리), Google 요금·하루 횟수 제한이 있어 자동 재시도하지 않는다
+  const routeInFlight = useRef(false);
+  const routePlan = useMutation({
+    mutationFn: async ({ req, hotels }: { req: RouteRequest; hotels: Hotel[] }): Promise<RoutePlan & { jobId: string }> => ({
+      jobId: storedJob!.jobId,
+      response: await api.planRoute(storedJob!.jobId, access!, req),
+      hotels,
+    }),
+    retry: false,
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 401) expire();
+    },
+  });
+  const routeControls: RouteControls | undefined =
+    terminal && access
+      ? {
+          run: (req, hotels) => {
+            // 연타해도 한 번만: isPending은 다음 렌더에야 바뀌어 같은 순간의 두 번째 클릭을 못 막는다
+            if (routeInFlight.current) return;
+            routeInFlight.current = true;
+            routePlan.mutate({ req, hotels }, { onSettled: () => (routeInFlight.current = false) });
+          },
+          pending: routePlan.isPending,
+          error: routePlan.error,
+          plan: routePlan.data?.jobId === storedJob?.jobId ? (routePlan.data ?? null) : null,
+        }
+      : undefined;
+
   useEffect(() => {
     if (!storedJob || terminal || needsLogin) return;
     const t = setTimeout(() => setTimedOut(true), Math.max(0, startedAt + MAX_WAIT_MS - Date.now()));
@@ -140,6 +175,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
     setReranked(null);
     create.reset();
     rerank.reset();
+    routePlan.reset();
     setView("search");
   };
 
@@ -318,6 +354,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
           demo={api.mode === "mock"}
           onReset={reset}
           rerank={rerankControls}
+          route={routeControls}
         />
       )}
     </div>

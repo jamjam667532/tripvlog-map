@@ -1,5 +1,5 @@
 // API 호출은 여기에만. VITE_API_BASE가 있으면 실제 API, 없으면 시연용 가짜 API.
-//   게스트:  /public/jobs        (X-Guest-Access-Token)
+//   게스트:  /public/jobs, /public/jobs/{id}/route  (X-Guest-Access-Token)
 //   로그인:  /public/auth/google (일회용 코드 → ID 토큰, 결정 0012)
 //            /jobs, /me/*        (Authorization: Bearer <Google ID 토큰>, M8)
 import { createMockApi } from "./mock/mockApi";
@@ -11,6 +11,8 @@ import type {
   GetJobResponse,
   MeResponse,
   RerankRequest,
+  RouteRequest,
+  RouteResponse,
   UserPreferences,
   YoutubeImportResponse,
 } from "./types";
@@ -27,6 +29,8 @@ export interface Api {
   getJob(jobId: string, access: JobAccess): Promise<GetJobResponse>;
   /** 로그인 작업의 순위만 다시 계산한다(저장 안 함, AI 호출 없음). 끝나지 않은 작업은 409 NOT_FINISHED. */
   rerank(jobId: string, idToken: string, req: RerankRequest): Promise<GetJobResponse>;
+  /** 결정 0017: 끝난 작업의 동선(저장 안 함). 최대 약 25초 걸리고 Google 요금이 들어 자동 재시도하지 않는다. */
+  planRoute(jobId: string, access: JobAccess, req: RouteRequest): Promise<RouteResponse>;
   getMe(idToken: string): Promise<MeResponse>;
   updatePreferences(idToken: string, prefs: UserPreferences): Promise<MeResponse>;
   /** googleAccessToken은 이 요청에만 쓰고 버린다(확정 결정 3). */
@@ -95,6 +99,17 @@ export function createHttpApi(base: string): Api {
         headers: { ...json, ...bearer(idToken) },
         body: JSON.stringify(req),
       });
+    },
+    planRoute(jobId, access, req) {
+      const id = encodeURIComponent(jobId);
+      const body = JSON.stringify(req);
+      return "idToken" in access
+        ? call<RouteResponse>(`/jobs/${id}/route`, { method: "POST", headers: { ...json, ...bearer(access.idToken) }, body })
+        : call<RouteResponse>(`/public/jobs/${id}/route`, {
+            method: "POST",
+            headers: { ...json, "X-Guest-Access-Token": access.guestAccessToken },
+            body,
+          });
     },
     getMe(idToken) {
       return call<MeResponse>("/me/preferences", { headers: bearer(idToken) });

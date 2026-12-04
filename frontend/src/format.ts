@@ -6,6 +6,7 @@ import type {
   Situation,
   TimeEvidenceKind,
   TimeEvidenceSummary,
+  TravelMode,
   VideoState,
 } from "./types";
 
@@ -119,3 +120,21 @@ export function cleanTitle(title: string): string {
 /** 장소 ID로 여는 Google 지도 링크(이름·주소는 저장하지 않으므로 ID로만). */
 export const googleMapsLink = (placeId: string) =>
   `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}`;
+
+// ── 동선(결정 0017): 이동 시간·거리만. 몇 시에 어디(시각표)는 만들지 않는다 ──
+export const TRAVEL_MODE_LABEL: Record<TravelMode, string> = {
+  TRANSIT: "대중교통",
+  WALK: "도보",
+  DRIVE: "차",
+};
+
+/** 이동 시간: "12분", "1시간 5분". 1분이 안 되면 "1분". */
+export function formatDuration(sec: number): string {
+  const min = Math.max(1, Math.round(sec / 60));
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h ? (m ? `${h}시간 ${m}분` : `${h}시간`) : `${m}분`;
+}
+
+/** 거리: "650m", "1.2km". */
+export const formatDistance = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10}m` : `${(m / 1000).toFixed(1)}km`);
