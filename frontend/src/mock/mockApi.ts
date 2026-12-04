@@ -21,6 +21,7 @@ import {
   type VideoQuality,
   type YoutubeImportResponse,
 } from "../types";
+import { mockRoute } from "./mockRoute";
 import { DEMO_VIDEOS, osakaDemoResult } from "./osakaDemo";
 
 export const STAGE = { pick: 3, firstResult: 30, final: 150 } as const;
@@ -188,6 +189,13 @@ export function createMockApi({ secondMs = 250, now = () => Date.now() } = {}): 
       const job = await this.getJob(jobId, { idToken });
       if (!job.result || job.resultStage !== "FINAL") throw new ApiError(409, "NOT_FINISHED", "job is not finished");
       return { ...job, result: rerankDemo(job.result, req.styles) };
+    },
+    async planRoute(jobId, access, req) {
+      const job = await this.getJob(jobId, access);
+      if (!job.result || job.resultStage !== "FINAL") throw new ApiError(409, "NOT_FINISHED", "job is not finished");
+      // 실제 서버는 Google 호출로 최대 약 25초 걸린다. 시연에서는 기다리는 화면을 볼 만큼만
+      if (secondMs > 0) await new Promise((r) => setTimeout(r, secondMs * 8));
+      return mockRoute(job.result, req);
     },
     async getJob(jobId): Promise<GetJobResponse> {
       // 새로고침으로 메모리가 비면 끝난 작업으로 본다

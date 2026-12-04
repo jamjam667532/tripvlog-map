@@ -213,3 +213,48 @@ export interface AuthResponse {
   imported?: YoutubeImportResponse; // 이번에 유튜브를 분석했으면
   youtubeError?: string; // 로그인은 됐고 유튜브 단계만 실패: YOUTUBE_NOT_GRANTED, YOUTUBE_API_DISABLED …
 }
+
+// ── 동선 추천 (결정 0017). 저장하지 않는다: 요청 안에서만 쓰고 화면 메모리에만 둔다 ──
+export type TravelMode = "TRANSIT" | "WALK" | "DRIVE";
+export type RouteSlot = "EARLY" | "LATE"; // 영상 시간대 근거: 아침·오픈 직후 / 저녁·밤
+
+export interface RouteRequest {
+  days: number; // 1~7
+  hotelPlaceIds: string[]; // 1개(매일 같은 숙소) 또는 days개(날짜별)
+  placeIds?: string[]; // 최대 30. 없으면 서버가 순위 상위 하루 4곳
+  travelMode?: TravelMode;
+}
+
+export interface RouteStop {
+  placeId: string;
+  name: string;
+  areaGroup?: string;
+  slot?: RouteSlot;
+}
+
+/** 앞 지점 → 다음 지점. 첫 구간은 숙소에서(fromPlaceId 없음), 마지막은 숙소로(toPlaceId 없음). */
+export interface RouteLeg {
+  fromPlaceId?: string;
+  toPlaceId?: string;
+  durationSec?: number;
+  distanceM?: number;
+  estimated: boolean; // true: Google 경로가 없어 직선거리로 어림(경로 선 없음)
+  encodedPolyline?: string;
+}
+
+export interface RouteDay {
+  day: number;
+  hotelIndex: number;
+  areas: string[];
+  stops: RouteStop[];
+  legs: RouteLeg[];
+  totalSec: number;
+  summary?: string; // Bedrock 날짜별 설명(없을 수 있다)
+}
+
+export interface RouteResponse {
+  jobId: string;
+  travelMode: TravelMode;
+  days: RouteDay[];
+  skippedPlaceIds: string[];
+}

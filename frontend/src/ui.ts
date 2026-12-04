@@ -5,3 +5,10 @@ export const chipClass = (on: boolean) =>
   `min-h-9 shrink-0 rounded-md border px-3 text-sm transition ${
     on ? "border-ink bg-ink text-white" : "border-stone-300 bg-white text-stone-700 hover:border-stone-500"
   }`;
+
+/** 동선 날짜 색(index.css --day-N). DOM에는 var(), 지도 선(캔버스)에는 실제 색 값을 넘긴다. */
+export const dayVar = (day: number) => `var(--day-${((day - 1) % 7) + 1})`;
+export function dayColor(day: number): string {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(`--day-${((day - 1) % 7) + 1}`).trim();
+  return v || "black"; // 테스트(jsdom)처럼 CSS가 없을 때
+}
