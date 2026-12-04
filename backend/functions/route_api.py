@@ -77,6 +77,10 @@ class HotelNotFound(Exception):
     pass
 
 
+class HotelLookupFailed(Exception):
+    """숙소 위치 조회 자체가 실패(Google 상한 429·오류·시간 초과). 숙소가 없는 것과 구분한다."""
+
+
 def handle(
     event: dict[str, Any],
     job: JobItem,
@@ -111,6 +115,8 @@ def handle(
         plan = plan_route(result, req, route_deps())
     except HotelNotFound:
         return error(400, "HOTEL_NOT_FOUND", "hotel place not found")
+    except HotelLookupFailed:
+        return error(503, "PLACES_UNAVAILABLE", "hotel lookup failed, try again later")
     return response(200, plan)
 
 
@@ -168,9 +174,11 @@ def plan_route(result: JobResult, req: RouteRequest, deps: RouteDeps) -> RouteRe
 
         # 숙소 좌표
         hotel_ids = list(dict.fromkeys(req.hotel_place_ids))
-        found = run.gather(
-            [pool.submit(deps.locator.place_location, h) for h in hotel_ids], "hotel"
-        )
+        futures = [pool.submit(deps.locator.place_location, h) for h in hotel_ids]
+        found = run.gather(futures, "hotel")
+        if run.failures:  # 조회 실패는 "숙소 없음"이 아니다
+            logger.warning("route: hotel lookup failed %s", dict(sorted(run.failures.items())))
+            raise HotelLookupFailed
         if any(p is None for p in found):
             raise HotelNotFound
         hotel_pt = {h: (p.lat, p.lng) for h, p in zip(hotel_ids, found, strict=True) if p}

@@ -10,6 +10,7 @@ from functions.api_jobs import handler as jobs_api
 from functions.api_public import handler as public_api
 from functions.api_public.handler import hash_token
 from functions.route_api import RouteDeps
+from shared.clients.errors import ExternalApiError
 from shared.clients.routes import Leg, Point
 from shared.repos import Repos, result_key
 from shared.rules.route import estimate_sec
@@ -66,11 +67,14 @@ def result(job_id: str) -> JobResult:
 
 
 class FakeLocator:
-    def __init__(self) -> None:
+    def __init__(self, fail: bool = False) -> None:
         self.asked: list[str] = []
+        self.fail = fail
 
     def place_location(self, place_id: str) -> GeoPoint | None:
         self.asked.append(place_id)
+        if self.fail:
+            raise ExternalApiError("places", 429, "RESOURCE_EXHAUSTED")
         return HOTELS.get(place_id)
 
 
@@ -187,6 +191,16 @@ def test_google_failure_falls_back_to_estimates(repos: Repos, settings: Settings
     assert status == 200
     legs = body["days"][0]["legs"]
     assert legs and all(leg["estimated"] and "encodedPolyline" not in leg for leg in legs)
+
+
+def test_google_quota_on_hotel_lookup_is_503_not_hotel_not_found(
+    repos: Repos, settings: Settings
+) -> None:
+    f = (FakeLocator(fail=True), FakeRoutes(), FakeSummarizer())
+    job_id = finished_job(repos)
+    status, body = public(repos, settings, f, job_id, {"days": 1, "hotelPlaceIds": ["hotel-namba"]})
+    assert status == 503 and body["error"]["code"] == "PLACES_UNAVAILABLE"
+    assert f[1].calls == 0
 
 
 def test_selected_places_and_unknown_ids_are_skipped(
