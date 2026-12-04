@@ -1,6 +1,7 @@
 """로컬 시연 서버 (AWS 배포 전). 실제 YouTube·Gemini·Places·LLM 게이트웨이를 부른다(유료·한도 소모).
 
-- API: api_public 핸들러를 그대로 쓴다(POST /public/jobs, GET /public/jobs/{jobId}).
+- API: api_public 핸들러를 그대로 쓴다(POST /public/jobs, GET /public/jobs/{jobId},
+  POST /public/jobs/{jobId}/route).
 - 파이프라인: Step Functions 대신 스레드에서 같은 순서로 돌린다. 영상은 동시에(결정 0008 제안).
   영상 하나가 끝날 때마다 aggregate(snapshot)로 중간 결과를 써서 화면이 끝난 영상부터 지도에 그린다.
 - 저장: moto(메모리) DynamoDB·S3. 서버를 끄면 사라진다. 켜 둔 동안은 분석한 영상을 재사용한다.
@@ -240,6 +241,8 @@ def make_handler(deps: api_fn.Deps) -> type[BaseHTTPRequestHandler]:
                 route, params = f"{method} /public/jobs", {}
             elif len(parts) == 4 and parts[1:3] == ["public", "jobs"]:
                 route, params = f"{method} /public/jobs/{{jobId}}", {"jobId": parts[3]}
+            elif len(parts) == 5 and parts[1:3] == ["public", "jobs"] and parts[4] == "route":
+                route, params = f"{method} /public/jobs/{{jobId}}/route", {"jobId": parts[3]}
             else:
                 route, params = "", {}
             length = int(self.headers.get("content-length") or 0)

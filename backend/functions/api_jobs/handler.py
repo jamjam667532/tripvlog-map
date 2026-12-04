@@ -9,6 +9,7 @@ POST /jobs                 게스트 토큰 대신 userId로 작업을 묶는다
 GET  /jobs/{jobId}         본인 작업만. 남의 작업이면 404(존재 여부를 숨긴다)
 POST /jobs/{jobId}/rerank  끝난 작업의 순위만 다른 스타일로 다시 계산한다.
                            분석·AI 호출 없음, 저장 안 함
+POST /jobs/{jobId}/route   끝난 작업의 동선(결정 0017). 저장 안 함
 """
 
 import logging
@@ -20,6 +21,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from functions import route_api
 from functions.aggregate import handler as aggregate_fn
 from functions.job_api import (
     Unauthorized,
@@ -54,6 +56,7 @@ class Deps:
     repos: Repos
     starter: JobStarter
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    route: Callable[[], route_api.RouteDeps] = route_api.default_route_deps
 
 
 def _own_job(event: dict[str, Any], user_id: str, deps: Deps) -> JobItem | None:
@@ -124,10 +127,18 @@ def rerank_job(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str, Any
     )
 
 
+def route_job(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str, Any]:
+    job = _own_job(event, user_id, deps)
+    if job is None:
+        return not_found()
+    return route_api.handle(event, job, deps.repos, deps.route())
+
+
 ROUTES: dict[str, Callable[[dict[str, Any], str, Deps], dict[str, Any]]] = {
     "POST /jobs": create_job,
     "GET /jobs/{jobId}": get_job,
     "POST /jobs/{jobId}/rerank": rerank_job,
+    "POST /jobs/{jobId}/route": route_job,
 }
 
 
