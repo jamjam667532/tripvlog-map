@@ -75,16 +75,17 @@ def main() -> None:
         if only is not None and video != only:
             continue
         base = f"s3://{BUCKET}/analysis/{video}/{PREFIX}/observation"
-        raw = aws("s3", "cp", f"{base}.json", "-")
-        if raw is None:
-            print("읽기실패", video)
-            failed += 1
-            continue
+        # ETag를 본문보다 먼저 받는다: 그사이 바뀌면 ETag가 옛 것이라 쓰기가 거절된다
         head = aws(
             *("s3api", "head-object", "--bucket", BUCKET, "--output", "json"),
             *("--key", f"analysis/{video}/{PREFIX}/observation.json"),
         )
         etag = json.loads(head)["ETag"] if head else None
+        raw = aws("s3", "cp", f"{base}.json", "-")
+        if raw is None:
+            print("읽기실패", video)
+            failed += 1
+            continue
         obs = json.loads(raw)
         if obs.get("missing_segments") or obs.get("fill_attempts"):
             print("이미표시", video, obs.get("missing_segments"))
