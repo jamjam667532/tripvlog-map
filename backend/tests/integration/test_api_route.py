@@ -261,5 +261,31 @@ def test_logged_in_route_only_for_own_job(repos: Repos, settings: Settings, fake
     assert call("someone-else") == 404
 
 
+def test_route_requests_are_capped_per_job(repos: Repos, settings: Settings, fakes: Any) -> None:
+    from dataclasses import replace
+
+    capped = replace(settings, route_requests_per_job=2)
+    job_id = finished_job(repos)
+    ok = {"days": 1, "hotelPlaceIds": ["hotel-namba"]}
+    got = [public(repos, capped, fakes, job_id, ok)[0] for _ in range(3)]
+    assert got == [200, 200, 429]
+    calls = fakes[1].calls
+    status, body = public(repos, capped, fakes, job_id, ok)
+    assert status == 429 and body["error"]["code"] == "ROUTE_LIMIT"
+    assert fakes[1].calls == calls  # 막힌 요청은 Google을 부르지 않는다
+
+
+def test_invalid_request_does_not_use_quota(repos: Repos, settings: Settings, fakes: Any) -> None:
+    from dataclasses import replace
+
+    capped = replace(settings, route_requests_per_job=1)
+    job_id = finished_job(repos)
+    assert public(repos, capped, fakes, job_id, {"days": 0, "hotelPlaceIds": ["x"]})[0] == 400
+    assert (
+        public(repos, capped, fakes, job_id, {"days": 1, "hotelPlaceIds": ["hotel-namba"]})[0]
+        == 200
+    )
+
+
 def test_token_hash_helper_matches_factory() -> None:
     assert hash_token(TOKEN) == guest_job().guest_access_hash

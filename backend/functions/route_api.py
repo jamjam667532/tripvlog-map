@@ -17,6 +17,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import lru_cache
 from typing import Any, TypeVar
 
@@ -55,9 +56,11 @@ from shared.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-DEADLINE_SEC = 24.0  # API Gateway 30초 안에서 응답한다
+# API Gateway 통합 제한 29초. 콜드 스타트·keys.json 읽기·Bedrock 응답 몫을 남긴다
+DEADLINE_SEC = 20.0
 WORKERS = 8
-SUMMARY_TIMEOUT_SEC = 15.0
+SUMMARY_TIMEOUT_SEC = 12.0
+GOOGLE_TIMEOUT_SEC = 8.0
 
 T = TypeVar("T")
 
@@ -74,8 +77,19 @@ class HotelNotFound(Exception):
     pass
 
 
-def handle(event: dict[str, Any], job: JobItem, repos: Repos, deps: RouteDeps) -> dict[str, Any]:
-    """HTTP 처리: 작업 상태·본문 검사 → 동선."""
+def handle(
+    event: dict[str, Any],
+    job: JobItem,
+    repos: Repos,
+    settings: Settings,
+    now: datetime,
+    route_deps: Callable[[], RouteDeps],
+) -> dict[str, Any]:
+    """HTTP 처리: 작업 상태·본문 검사 → 요청 상한 → 동선.
+
+    상한: 작업별·하루 전체 요청 수(YoutubeCache 카운터). 같은 입력의 결과는 Google 응답이라
+    저장(캐시)하지 않는다.
+    """
     if job.status not in TERMINAL_STATUSES or not job.result_s3_key:
         return error(409, "NOT_FINISHED", "analysis is still running", job_id=job.job_id)
     try:
@@ -85,8 +99,16 @@ def handle(event: dict[str, Any], job: JobItem, repos: Repos, deps: RouteDeps) -
     result = repos.blobs.get_model(job.result_s3_key, JobResult)
     if result is None or not result.places:
         return error(409, "NO_PLACES", "no places to plan", job_id=job.job_id)
+    if not repos.youtube_cache.take_route_quota(
+        now.strftime("%Y-%m-%d"),
+        str(job.job_id),
+        per_job=settings.route_requests_per_job,
+        per_day=settings.route_requests_per_day,
+        now=int(now.timestamp()),
+    ):
+        return error(429, "ROUTE_LIMIT", "too many route requests", job_id=job.job_id)
     try:
-        plan = plan_route(result, req, deps)
+        plan = plan_route(result, req, route_deps())
     except HotelNotFound:
         return error(400, "HOTEL_NOT_FOUND", "hotel place not found")
     return response(200, plan)
@@ -339,4 +361,8 @@ def default_route_deps() -> RouteDeps:
             )
         except Exception as e:  # 설명 없이도 동선은 준다
             logger.warning("route summary is off: %s", type(e).__name__)
-    return RouteDeps(locator=PlacesTextSearch(key), routes=GoogleRoutes(key), summarizer=summarizer)
+    return RouteDeps(
+        locator=PlacesTextSearch(key, timeout=GOOGLE_TIMEOUT_SEC),
+        routes=GoogleRoutes(key, timeout=GOOGLE_TIMEOUT_SEC),
+        summarizer=summarizer,
+    )

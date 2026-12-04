@@ -131,7 +131,7 @@ def route_job(event: dict[str, Any], user_id: str, deps: Deps) -> dict[str, Any]
     job = _own_job(event, user_id, deps)
     if job is None:
         return not_found()
-    return route_api.handle(event, job, deps.repos, deps.route())
+    return route_api.handle(event, job, deps.repos, deps.settings, deps.clock(), deps.route)
 
 
 ROUTES: dict[str, Callable[[dict[str, Any], str, Deps], dict[str, Any]]] = {
