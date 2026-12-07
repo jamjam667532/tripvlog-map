@@ -1,6 +1,7 @@
 """shared/repos: DynamoDB·S3 읽기/쓰기와 조건부 쓰기 규칙."""
 
 import threading
+import uuid
 from datetime import timedelta
 
 import pytest
@@ -256,6 +257,19 @@ def test_youtube_daily_search_quota(repos: Repos) -> None:
         False,
     ]
     assert y.take_search_quota("2026-10-16", limit=2, now=NOW_EPOCH) is True
+
+
+def test_route_quota_per_job_and_per_day(repos: Repos) -> None:
+    y = repos.youtube_cache
+    a, b, c = (str(uuid.uuid4()) for _ in range(3))
+
+    def take(job: str) -> bool:
+        return y.take_route_quota("2026-10-15", job, per_job=2, per_day=3, now=NOW_EPOCH)
+
+    assert [take(a), take(a), take(a)] == [True, True, False]  # 작업별 2회
+    assert [take(b), take(c)] == [True, False]  # 하루 전체 3회
+    # 검색 상한과 따로 센다
+    assert y.take_search_quota("2026-10-15", limit=1, now=NOW_EPOCH) is True
 
 
 # ---------- S3 ----------

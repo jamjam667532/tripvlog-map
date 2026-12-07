@@ -6,6 +6,7 @@
 """
 
 import json
+import urllib.parse
 from collections.abc import Sequence
 from typing import Any, Protocol
 
@@ -16,6 +17,8 @@ from shared.schemas.places import GeoPoint, PlaceHit
 SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 MATCH_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,places.location"
 LOCATE_FIELD_MASK = "places.id,places.location"
+PLACE_URL = "https://places.googleapis.com/v1/places/"
+PLACE_LOCATION_FIELD_MASK = "location"  # 숙소 위치(결정 0017)
 MAX_CALLS_PER_CANDIDATE = 2
 CITY_BIAS_RADIUS_M = 20_000.0  # Places API 상한 50 km
 MAX_RESULTS = 5
@@ -27,6 +30,10 @@ class PlacesClient(Protocol):
     def search_candidate(
         self, queries: Sequence[str], *, bias: GeoPoint | None
     ) -> list[PlaceHit]: ...
+
+
+class PlaceLocator(Protocol):
+    def place_location(self, place_id: str) -> GeoPoint | None: ...
 
 
 class PlacesTextSearch:
@@ -80,6 +87,22 @@ class PlacesTextSearch:
         """도시 이름 → 위치 편향 중심. 작업당 1회."""
         places = self._search(text, LOCATE_FIELD_MASK, None, 1)
         return _point(places[0]) if places else None
+
+    def place_location(self, place_id: str) -> GeoPoint | None:
+        """장소 ID → 좌표(숙소, 결정 0017). 요청 안에서만 쓴다. 없는 ID면 None."""
+        req = HttpRequest(
+            "GET",
+            PLACE_URL + urllib.parse.quote(place_id, safe=""),
+            headers={"X-Goog-Api-Key": self._key, "X-Goog-FieldMask": PLACE_LOCATION_FIELD_MASK},
+        )
+        self.calls += 1
+        try:
+            data = request_json(self._transport, "places", req, self._timeout)
+        except ExternalApiError as e:
+            if e.status in (400, 404):
+                return None
+            raise
+        return _point(data) if "location" in data else None
 
     def search_candidate(self, queries: Sequence[str], *, bias: GeoPoint | None) -> list[PlaceHit]:
         """검색어를 순서대로 최대 2회 호출. 결과가 나오면 멈춘다."""

@@ -41,6 +41,9 @@ class Settings:
     max_claim_waits: int = 20  # 30초 x 20 = 10분 대기 후 실패
     # TODO(verify): YouTube 일일 할당량(10,000 units) 안에서 검색 1회 = 100 units
     daily_search_limit: int = 90
+    # 동선 요청 상한(결정 0017). 요청 1회 = Google 호출 약 30회. TODO(tune): 콘솔 하루 상한과 맞춘다
+    route_requests_per_job: int = 10
+    route_requests_per_day: int = 200
 
     state_machine_arn: str | None = None
     bedrock_region: str | None = None
@@ -89,6 +92,8 @@ class Settings:
             lease_sec=_int(e, "LEASE_SEC", d.lease_sec),
             max_claim_waits=_int(e, "MAX_CLAIM_WAITS", d.max_claim_waits),
             daily_search_limit=_int(e, "DAILY_SEARCH_LIMIT", d.daily_search_limit),
+            route_requests_per_job=_int(e, "ROUTE_REQUESTS_PER_JOB", d.route_requests_per_job),
+            route_requests_per_day=_int(e, "ROUTE_REQUESTS_PER_DAY", d.route_requests_per_day),
             state_machine_arn=_opt(e, "STATE_MACHINE_ARN"),
             bedrock_region=_opt(e, "BEDROCK_REGION"),
             bedrock_interpreter_model_id=_opt(e, "BEDROCK_INTERPRETER_MODEL_ID"),

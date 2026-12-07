@@ -6,6 +6,8 @@ POST /public/jobs
 GET /public/jobs/{jobId}
   X-Guest-Access-Token 해시가 맞지 않거나 없으면 404(존재 여부를 숨긴다). 비교는 상수 시간.
   종료 상태면 S3 결과 JSON을 읽어 담는다(S3 URL은 노출하지 않는다).
+POST /public/jobs/{jobId}/route
+  끝난 작업의 동선(결정 0017). 토큰 확인은 조회와 같다. 저장하지 않는다.
 
 요청 제한(IP·전역 일일 예산, 429)은 M5에서 API Gateway와 함께 붙인다(결정 0004-7).
 로그에 토큰을 남기지 않는다.
@@ -23,6 +25,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from functions import route_api
 from functions.job_api import (
     error,
     job_id_for,
@@ -53,6 +56,7 @@ class Deps:
     repos: Repos
     starter: JobStarter
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    route: Callable[[], route_api.RouteDeps] = route_api.default_route_deps
 
 
 def hash_token(token: str) -> str:
@@ -88,22 +92,37 @@ def create_job(event: dict[str, Any], deps: Deps) -> dict[str, Any]:
     )
 
 
-def get_job(event: dict[str, Any], deps: Deps) -> dict[str, Any]:
+def _guest_job(event: dict[str, Any], deps: Deps) -> JobItem | None:
     job_id = path_job_id(event)
     token = (event.get("headers") or {}).get(TOKEN_HEADER)
     if job_id is None or not token:
-        return not_found()
+        return None
     job = deps.repos.jobs.get(job_id)
     if job is None or job.guest_access_hash is None:
-        return not_found()
+        return None
     if not hmac.compare_digest(hash_token(token), job.guest_access_hash):
+        return None
+    return job
+
+
+def get_job(event: dict[str, Any], deps: Deps) -> dict[str, Any]:
+    job = _guest_job(event, deps)
+    if job is None:
         return not_found()
     return response(200, job_view(job, deps.repos, deps.clock()))
+
+
+def route_job(event: dict[str, Any], deps: Deps) -> dict[str, Any]:
+    job = _guest_job(event, deps)
+    if job is None:
+        return not_found()
+    return route_api.handle(event, job, deps.repos, deps.settings, deps.clock(), deps.route)
 
 
 ROUTES: dict[str, Callable[[dict[str, Any], Deps], dict[str, Any]]] = {
     "POST /public/jobs": create_job,
     "GET /public/jobs/{jobId}": get_job,
+    "POST /public/jobs/{jobId}/route": route_job,
 }
 
 

@@ -1,8 +1,11 @@
-import { AdvancedMarker, APIProvider, Map, useMap } from "@vis.gl/react-google-maps";
+import { AdvancedMarker, Map, useMap } from "@vis.gl/react-google-maps";
 import { useEffect, useRef, useState } from "react";
 
 import { cameraFor, type Camera } from "../mapCamera";
 import type { ResultPlace } from "../types";
+import { MAPS_KEY } from "./MapsProvider";
+import RouteLayer from "./RouteLayer";
+import type { RoutePlan } from "../route";
 
 interface Props {
   places: ResultPlace[]; // 지도에 찍을 장소
@@ -13,9 +16,10 @@ interface Props {
   // 이 값이 바뀔 때만 지도 범위를 다시 맞춘다(필터 변경). 진행 중 핀이 늘어날 때는 사용자가 움직인 대로 둔다.
   fitKey: string;
   onSelect: (placeId: string) => void;
+  /** 동선 보기(결정 0017): 장소 핀 대신 날짜별 동선을 그린다. */
+  route?: { plan: RoutePlan; day: number | null; focusId: string | null } | null;
 }
 
-const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 // Advanced Marker에 필요한 지도 ID. 콘솔에서 만든 ID가 있으면 VITE_GOOGLE_MAPS_MAP_ID로 바꾼다.
 const MAP_ID = (import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string | undefined) || "DEMO_MAP_ID";
 
@@ -39,7 +43,7 @@ function moveWithFade(map: google.maps.Map, to: Camera) {
   }, FADE_MS);
 }
 
-function FitAndFocus({ fitPlaces, places, selectedId, fitKey, easeIn }: Omit<Props, "freshIds" | "onSelect">) {
+function FitAndFocus({ fitPlaces, places, selectedId, fitKey, easeIn }: Omit<Props, "freshIds" | "onSelect" | "route">) {
   const map = useMap();
   const fittedFor = useRef<string | null>(null);
   const coords = JSON.stringify(fitPlaces.map((p) => [p.lat, p.lng]));
@@ -70,7 +74,8 @@ function FitAndFocus({ fitPlaces, places, selectedId, fitKey, easeIn }: Omit<Pro
   return null;
 }
 
-export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshIds, fitKey, onSelect }: Props) {
+// APIProvider는 MapsProvider(ResultView)에 있다: 숙소 자동완성과 지도 JS를 같이 쓴다
+export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshIds, fitKey, onSelect, route }: Props) {
   // 렌더마다 새 객체를 넘기면 카메라가 초기값으로 돌아가므로 처음 한 번만 만든다
   const [initial] = useState<Camera>(() =>
     fitPlaces[0]
@@ -78,7 +83,7 @@ export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshI
       : WIDE,
   );
 
-  if (!API_KEY) {
+  if (!MAPS_KEY) {
     return (
       <div className="flex h-full items-center justify-center bg-map p-6 text-center text-sm text-stone-700">
         지도 키가 없습니다. frontend/.env.local에 VITE_GOOGLE_MAPS_API_KEY를 넣으면 Google 지도가 표시됩니다.
@@ -87,9 +92,9 @@ export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshI
   }
 
   return (
-    <APIProvider apiKey={API_KEY} language="ko" region="KR">
       <Map mapId={MAP_ID} defaultCenter={initial.center} defaultZoom={initial.zoom} gestureHandling="greedy" mapTypeControl={false} streetViewControl={false} fullscreenControl={false} cameraControl={false} zoomControl clickableIcons={false} className="h-full w-full">
-        {places.map((p) => {
+        {route && <RouteLayer plan={route.plan} places={fitPlaces} day={route.day} focusId={route.focusId} />}
+        {!route && places.map((p) => {
           const on = p.placeId === selectedId;
           const fresh = freshIds.has(p.placeId);
           return (
@@ -115,8 +120,8 @@ export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshI
             </AdvancedMarker>
           );
         })}
-        <FitAndFocus places={places} fitPlaces={fitPlaces} easeIn={easeIn} selectedId={selectedId} fitKey={fitKey} />
+        {/* 동선을 보는 동안에는 장소 범위 맞추기를 쉬고, 돌아오면(fitKey가 바뀌어) 다시 맞춘다 */}
+        <FitAndFocus places={route ? [] : places} fitPlaces={route ? [] : fitPlaces} easeIn={easeIn} selectedId={selectedId} fitKey={route ? "route" : fitKey} />
       </Map>
-    </APIProvider>
   );
 }

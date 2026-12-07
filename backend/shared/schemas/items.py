@@ -270,6 +270,15 @@ class YoutubeQuotaItem(CamelModel):
     expires_at: EpochSeconds
 
 
+class RouteQuotaItem(CamelModel):
+    """동선 요청 수 (결정 0017). pk = QUOTA#{YYYY-MM-DD}(UTC), sk = ROUTE 또는 ROUTE#{jobId}."""
+
+    pk: Annotated[str, Field(pattern=r"^QUOTA#\d{4}-\d{2}-\d{2}$")]
+    sk: Annotated[str, Field(pattern=r"^ROUTE(#[0-9a-f-]{36})?$")]
+    count: NonNegative
+    expires_at: EpochSeconds
+
+
 # ---------- Users (2단계) ----------
 
 
