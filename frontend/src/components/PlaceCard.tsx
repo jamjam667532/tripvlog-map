@@ -13,7 +13,7 @@ import {
   thumbnailUrl,
   youtubeLink,
 } from "../format";
-import { photosAvailable, usePlacePhoto, useSeenOnce } from "../placePhoto";
+import { nameLabels, photosAvailable, usePlaceDetails, useSeenOnce } from "../placePhoto";
 import { SUBSCRIBED_THEME, type EvidenceLink, type RatingAspect, type ResultPlace } from "../types";
 
 interface Props {
@@ -61,7 +61,9 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
     },
     [watch, ref],
   );
-  const photo = usePlacePhoto(place.placeId, photos && photosAvailable() && seen);
+  const details = usePlaceDetails(place.placeId, photos && photosAvailable() && seen);
+  const photo = details?.photo ?? null;
+  const label = nameLabels(place.name, details?.name);
   const ratings = ASPECTS.map((a) => (place.ratings[a] ? formatRating(a, place.ratings[a]) : null)).filter(
     (x): x is string => x !== null,
   );
@@ -106,9 +108,10 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-baseline justify-between gap-2">
-            <span className="text-[17px] leading-snug font-semibold text-ink">{place.name}</span>
+            <span className="text-[17px] leading-snug font-semibold text-ink">{label.title}</span>
             <span className="shrink-0 text-xs text-stone-600">{meta.join(" · ")}</span>
           </span>
+          {label.vlog && <span className="-mt-1.5 text-xs text-stone-600">영상 표기: {label.vlog}</span>}
           {photo?.author && <span className="-mt-1.5 text-[11px] text-stone-500">사진 {photo.author.name} · Google</span>}
 
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -165,7 +168,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
         <div id={detailsId} className="flex flex-col gap-5 pr-4 pb-5 pl-[92px] text-sm">
           {photo && (
             <figure className="flex flex-col gap-1">
-              <img src={photo.src} alt={`${place.name} 사진`} loading="lazy" className="aspect-[16/9] w-full rounded-md bg-stone-200 object-cover" />
+              <img src={photo.src} alt={`${label.title} 사진`} loading="lazy" className="aspect-[16/9] w-full rounded-md bg-stone-200 object-cover" />
               {photo.author && (
                 <figcaption className="text-[11px] text-stone-500">
                   사진{" "}

@@ -18,11 +18,29 @@ import {
 
 const MODES: TravelMode[] = ["TRANSIT", "WALK", "DRIVE"];
 import { hoursAvailable, useOpeningHours } from "../placeHours";
+import { nameLabels, useOfficialName } from "../placePhoto";
 import type { ResultPlace, RouteDay, RouteLeg, TravelMode } from "../types";
 import { chipClass, dayVar } from "../ui";
 import HotelPicker, { HouseIcon } from "./HotelPicker";
 
 const shortName = (name: string) => name.split(" · ")[0];
+
+/** 공식 상호(있으면). fetch가 false면 부르지 않고 이미 받아 둔 값만 쓴다(목록이 호출을 늘리지 않게). */
+function PlaceName({ placeId, name, fetch, short = false }: { placeId: string; name: string; fetch: boolean; short?: boolean }) {
+  const official = useOfficialName(placeId, fetch);
+  return <>{official ?? (short ? shortName(name) : name)}</>;
+}
+
+/** 동선 장소 이름: 공식 상호 + 다르면 영상 표기. */
+function StopName({ placeId, name, fetch }: { placeId: string; name: string; fetch: boolean }) {
+  const label = nameLabels(name, useOfficialName(placeId, fetch));
+  return (
+    <>
+      {label.title}
+      {label.vlog && <span className="block text-xs font-normal text-stone-600">영상 표기: {label.vlog}</span>}
+    </>
+  );
+}
 
 function Hours({ placeId, enabled }: { placeId: string; enabled: boolean }) {
   const [open, setOpen] = useState(false);
@@ -121,7 +139,7 @@ function DayRoute({
                   </span>
                   <div className="min-w-0 flex-1">
                     <button type="button" onClick={() => onFocus(s.placeId)} className="text-left text-sm font-semibold text-ink hover:underline">
-                      {s.name}
+                      <StopName placeId={s.placeId} name={s.name} fetch={hours} />
                     </button>
                     <p className="text-xs text-stone-600">
                       {[place && CATEGORY_SHORT[place.category], s.areaGroup].filter(Boolean).join(" · ")}
@@ -291,7 +309,7 @@ export default function RoutePanel({ places, route, demo, day, onDay, onFocus }:
                             onChange={() => setPicked((cur) => (on ? cur.filter((id) => id !== p.placeId) : [...cur, p.placeId]))}
                           />
                           <span className="text-stone-500">{p.rank}</span>
-                          {shortName(p.name)}
+                          <PlaceName placeId={p.placeId} name={p.name} fetch={false} short />
                           <span className="text-xs text-stone-500">{CATEGORY_SHORT[p.category]}</span>
                         </label>
                       </li>
