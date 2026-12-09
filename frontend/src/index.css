@@ -2,20 +2,21 @@
 
 /* 디자인 토큰. 생김새를 바꿀 때는 여기부터 고친다(컴포넌트에 색 hex를 직접 쓰지 않는다). */
 @theme {
-  --font-sans: "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-sans: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
 
-  --color-ink: #14213d; /* 제목·선택·기본 핀 */
-  --color-ink-soft: #1d2f56;
-  --color-ink-mute: #c9d1e0; /* 남색 바탕 위 보조 글자 */
-  --color-paper: #f7f5f0; /* 바탕 */
-  --color-accent: #e2703a; /* 주요 버튼·선택 핀 */
-  --color-accent-strong: #b04a17; /* 흰 바탕 위 강조 글자(대비 4.5:1 이상) */
-  --color-accent-soft: #fbe3d3;
-  --color-fresh: #2d5ba8; /* 새로 확인된 장소·링크 */
+  /* 흑백이 기본이고, 색은 녹화(REC) 빨강 하나만 아껴 쓴다: 주요 버튼과 "분석 중" 표시 */
+  --color-ink: #171717; /* 제목·선택·기본 핀·검은 버튼 */
+  --color-ink-soft: #2b2b2b;
+  --color-ink-mute: #d4d4d4; /* 검은 바탕 위 보조 글자 */
+  --color-paper: #f5f5f4; /* 옅은 면(묶음·선택 배경). 바탕은 흰색 */
+  --color-accent: #e5372c; /* 주요 버튼(찾기·동선 만들기), 분석 중 점 */
+  --color-accent-strong: #c22a20; /* 흰 바탕 위 강조 글자(대비 4.5:1 이상) */
+  --color-accent-soft: #fde8e6;
+  --color-fresh: #1d5fd1; /* 새로 확인된 장소·링크 */
   --color-theme: #5b21b6; /* 관심사로 찾은 장소 */
   --color-theme-soft: #ede9fe;
-  --color-map: #eef0ec; /* 지도 없을 때 바탕 */
-  --color-line: #e7e5e4; /* 구분선 */
+  --color-map: #eceeeb; /* 지도 없을 때 바탕 */
+  --color-line: #e7e7e5; /* 구분선 */
 }
 
 /* 동선 날짜 색(결정 0017). 핀·경로 선·탭이 같이 쓴다. 흰 글자를 올릴 수 있게 진하게 */
@@ -31,7 +32,10 @@
 
 @layer base {
   body {
-    background: var(--color-paper);
+    background: #fff;
+    color: var(--color-ink);
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
     word-break: keep-all; /* 한국어 단어 중간에서 줄을 바꾸지 않는다 */
     overflow-wrap: anywhere;
   }
@@ -43,6 +47,14 @@
 }
 .card-pop {
   animation: card-pop 380ms cubic-bezier(0.2, 1.1, 0.4, 1) backwards;
+}
+.rec-dot {
+  animation: rec-blink 1.6s ease-in-out infinite; /* 분석 중: 녹화 표시처럼 */
+}
+@keyframes rec-blink {
+  50% {
+    opacity: 0.25;
+  }
 }
 .route-wait {
   animation: route-wait 1.6s ease-in-out infinite; /* 진행률이 아니라 "기다리는 중" 표시 */
@@ -79,6 +91,7 @@
   .film-strip,
   .card-pop,
   .route-wait,
+  .rec-dot,
   .pin-drop {
     animation: none;
   }

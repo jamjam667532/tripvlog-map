@@ -101,10 +101,10 @@ function Search({ label, onChange, near }: Omit<Props, "hotel" | "demo">) {
           }
         }}
         placeholder="숙소 이름이나 주소"
-        className="min-h-10 w-full rounded-md border border-stone-300 bg-white px-3 text-sm"
+        className="min-h-11 w-full rounded-full border border-line bg-white px-4 text-sm focus:border-ink focus:outline-none"
       />
       {open && (
-        <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-md border border-line bg-white shadow-lg">
+        <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-2xl border border-line bg-white shadow-lg">
           {items.map((s) => (
             <li key={s.key} role="option" aria-selected={false}>
               <button type="button" onClick={() => void pick(s)} className="flex w-full flex-col px-3 py-2 text-left hover:bg-paper">
@@ -115,7 +115,7 @@ function Search({ label, onChange, near }: Omit<Props, "hotel" | "demo">) {
           ))}
         </ul>
       )}
-      {failed && <p className="mt-1 text-xs text-red-700">숙소를 찾지 못했어요. 다른 이름으로 찾아 보세요.</p>}
+      {failed && <p className="mt-1 text-xs text-accent-strong">숙소를 찾지 못했어요. 다른 이름으로 찾아 보세요.</p>}
     </div>
   );
 }
@@ -123,7 +123,7 @@ function Search({ label, onChange, near }: Omit<Props, "hotel" | "demo">) {
 export default function HotelPicker({ label, hotel, onChange, near, demo }: Props) {
   if (hotel) {
     return (
-      <div className="flex min-h-10 items-center justify-between gap-2 rounded-md border border-ink bg-paper px-3">
+      <div className="flex min-h-11 items-center justify-between gap-2 rounded-full border border-ink bg-white px-4">
         <span className="flex items-center gap-2 text-sm font-semibold text-ink">
           <HouseIcon />
           {hotel.name}
@@ -144,7 +144,7 @@ export default function HotelPicker({ label, hotel, onChange, near, demo }: Prop
       {demo && (
         <div className="flex flex-wrap gap-1.5">
           {DEMO_HOTELS.map((h) => (
-            <button key={h.placeId} type="button" onClick={() => onChange(h)} className="min-h-9 rounded-md border border-dashed border-stone-400 px-2.5 text-xs text-stone-700 hover:border-ink">
+            <button key={h.placeId} type="button" onClick={() => onChange(h)} className="min-h-9 rounded-full border border-dashed border-stone-400 px-3 text-xs text-stone-700 hover:border-ink">
               {h.name}
             </button>
           ))}
