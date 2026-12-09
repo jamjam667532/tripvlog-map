@@ -172,7 +172,7 @@ def test_two_fixture_videos_end_to_end(
     }
     assert not any(t["recommend"] for t in ichiran["timeEvidence"])  # 짧은 대기 1채널뿐
     assert [(e["videoId"], e["startSec"]) for e in ichiran["evidence"]] == [(V1, 750), (V2, 300)]
-    assert ichiran["areaGroup"] == "도톤보리"  # 영상 표기의 동네 이름
+    assert ichiran["areaGroup"] == "난바·도톤보리"  # 결정 0018: 오사카 중심지 이름
     assert result["unconfirmed"] == []
     assert "이치란 도톤보리점" not in json.dumps(result, ensure_ascii=False)
 

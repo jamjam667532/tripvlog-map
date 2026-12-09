@@ -1,5 +1,11 @@
-from shared.rules.area import area_groups
+import json
+
+import pytest
+
+from shared.data import AREAS_PATH, city_hubs
+from shared.rules.area import area_groups, distance_km
 from shared.rules.evidence import choose_display_name
+from shared.schemas.areas import AreasFile, CityAreas, Hub
 
 
 def test_nearby_places_share_area_and_labels_follow_rank() -> None:
@@ -79,6 +85,71 @@ def test_area_hint_ignores_branch_words() -> None:
     assert area_hint("가게 · 본관") is None
     assert area_hint("가게 · 2호점") is None
     assert area_hint("가게") is None
+
+
+TOKYO_HUBS = city_hubs("도쿄")
+
+
+def test_tokyo_places_go_to_nearest_hub_even_without_video_neighborhood() -> None:
+    # 12/9 실서버: 시부야 장소의 영상 표기에 동네가 없어 "지역 N"으로 빠졌다
+    pts = [
+        ("tower", 35.6586, 139.7454),  # 도쿄 타워
+        ("shibuya-ramen", 35.6595, 139.6990),
+        ("shinjuku-bar", 35.6938, 139.7036),
+        ("ginza-cafe", 35.6710, 139.7660),
+    ]
+    names = {"tower": ["도쿄 타워 · 긴자"], "shibuya-ramen": ["멘야무사시"]}
+    groups = area_groups(pts, names=names, destination="도쿄", hubs=TOKYO_HUBS)
+    assert groups == {
+        "tower": "도쿄타워·시바",  # 영상 표기("긴자")보다 위치가 우선
+        "shibuya-ramen": "시부야",
+        "shinjuku-bar": "신주쿠",
+        "ginza-cafe": "긴자",
+    }
+
+
+def test_places_outside_hubs_fall_back_to_distance_groups() -> None:
+    hubs = [Hub(name="시부야", lat=35.6585, lng=139.7016)]
+    pts = [
+        ("disney-1", 35.6329, 139.8804),  # 시부야에서 17 km
+        ("disney-2", 35.6340, 139.8790),
+        ("kichijoji", 35.7031, 139.5797),
+    ]
+    names = {"disney-1": ["디즈니 · 마이하마"], "disney-2": ["x · 마이하마"]}
+    groups = area_groups(pts, names=names, hubs=hubs)
+    assert groups == {"disney-1": "마이하마", "disney-2": "마이하마", "kichijoji": "지역 1"}
+
+
+def test_distance_groups_do_not_chain() -> None:
+    # 1 km 간격 4곳: 첫 장소 기준 1.2 km라 끝없이 이어지지 않는다
+    pts = [(f"p{i}", 34.0 + i * 0.009, 135.0) for i in range(4)]
+    groups = area_groups(pts)
+    assert groups["p0"] == groups["p1"] != groups["p2"]
+    assert groups["p2"] == groups["p3"]
+
+
+def test_hint_named_group_does_not_reuse_a_hub_name() -> None:
+    hubs = [Hub(name="우메다", lat=34.7025, lng=135.4959)]
+    pts = [("a", 34.7025, 135.4959), ("b", 34.80, 135.70)]
+    groups = area_groups(pts, names={"b": ["y · 우메다"]}, hubs=hubs)
+    assert groups == {"a": "우메다", "b": "우메다 2"}
+
+
+def test_city_hubs_match_aliases_and_spaces() -> None:
+    assert city_hubs(" 도쿄 ") == city_hubs("Tokyo") == city_hubs("東京") == TOKYO_HUBS
+    assert city_hubs("타이페이") == city_hubs("타이베이")
+    assert city_hubs("없는도시") == ()
+
+
+def test_areas_file_is_valid_and_hubs_stay_inside_their_city() -> None:
+    data = AreasFile.model_validate(json.loads(AREAS_PATH.read_text(encoding="utf-8"))).root
+    assert {"도쿄", "오사카", "교토", "타이베이"} <= set(data)
+    for city, areas in data.items():
+        pts = [(h.lat, h.lng) for h in areas.hubs]
+        center = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+        assert all(distance_km(center, p) < 50 for p in pts), city  # 좌표 오타(다른 도시) 방지
+    with pytest.raises(ValueError):
+        CityAreas(hubs=[Hub(name="a", lat=0, lng=0), Hub(name="a", lat=1, lng=1)])
 
 
 def test_same_neighborhood_in_two_cells_gets_a_number() -> None:

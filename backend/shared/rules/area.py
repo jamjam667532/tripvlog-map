@@ -1,24 +1,23 @@
-"""[4] 지역 묶음 (spec §5.5). 좌표 격자로 가까운 장소를 묶는다. 일자·순서 개념은 없다.
+"""[4] 지역 묶음 (spec §5.5, 결정 0018). 일자·순서 개념은 없다.
 
-이름: Google 응답 이름은 저장할 수 없으므로, 묶음 안 장소들의 **영상 표기**
-("글리코 사인 · 도톤보리"의 "도톤보리")에서 가장 많이 나온 동네 이름을 쓴다.
-표기가 없는 묶음은 "지역 1", "지역 2"….
-가장 높은 순위 장소가 있는 묶음이 먼저다(결정 0004-7).
+1. 목적지에 동네 중심지 목록(data/areas.json, 사람이 만든 데이터)이 있으면 각 장소를
+   가장 가까운 중심지(HUB_KM 안)에 붙이고 그 이름을 쓴다.
+2. 남은 장소는 순위 순으로 묶음의 첫 장소에서 LINK_KM 안이면 그 묶음, 아니면 새 묶음
+   (사슬처럼 끝없이 이어지지 않게 첫 장소 기준).
+   이름: Google 응답 이름은 저장할 수 없으므로 묶음 안 장소들의 **영상 표기**
+   ("글리코 사인 · 도톤보리"의 "도톤보리")에서 가장 많이 나온 동네 이름. 없으면 "지역 1"….
+처음 규칙(2 km 고정 격자 + 영상 표기 이름)은 격자가 동네를 임의로 자르고, 표기가 없는
+동네(도쿄 시부야)는 이름이 없어 빠졌다(12/9).
 """
 
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
-# TODO(tune): 도시 크기에 맞게 조정. 약 2 km
-CELL_KM = 2.0
-KM_PER_DEG_LAT = 111.0
+from shared.schemas.areas import Hub
 
-
-def _cell(lat: float, lng: float, cell_km: float) -> tuple[int, int]:
-    lat_step = cell_km / KM_PER_DEG_LAT
-    lng_step = cell_km / (KM_PER_DEG_LAT * max(math.cos(math.radians(lat)), 0.01))
-    return math.floor(lat / lat_step), math.floor(lng / lng_step)
+HUB_KM = 1.5  # TODO(tune): 중심지에 붙이는 최대 거리
+LINK_KM = 1.2  # TODO(tune): 중심지 밖 장소를 같은 묶음으로 보는 거리(묶음 첫 장소 기준)
 
 
 # 동네 이름이 아닌 지점 표기
@@ -47,39 +46,59 @@ def area_hint(name: str, destination: str = "") -> str | None:
     return hint
 
 
+def _hint_label(
+    members: Sequence[str], names: Mapping[str, Sequence[str]], destination: str
+) -> str | None:
+    """묶음 안 영상 표기에서 가장 많이 나온 동네 이름(같으면 순위가 앞선 장소의 것)."""
+    hints: Counter[str] = Counter()
+    first: dict[str, int] = {}
+    for i, pid in enumerate(members):
+        for n in names.get(pid, ()):
+            h = area_hint(n, destination)
+            if h:
+                hints[h] += 1
+                first.setdefault(h, i)
+    if not hints:
+        return None
+    return min(hints, key=lambda h: (-hints[h], first[h], h))
+
+
 def area_groups(
     ranked_points: Sequence[tuple[str, float, float]],
     *,
-    cell_km: float = CELL_KM,
     names: Mapping[str, Sequence[str]] | None = None,
     destination: str = "",
+    hubs: Sequence[Hub] = (),
+    hub_km: float = HUB_KM,
+    link_km: float = LINK_KM,
 ) -> dict[str, str]:
-    """(placeId, lat, lng)를 순위 순으로 받아 placeId → 지역 이름.
-
-    names: placeId → 그 장소의 영상 표기들. 묶음마다 가장 많은 동네 이름
-    (같으면 순위가 앞선 장소의 것).
-    """
-    cells: dict[tuple[int, int], list[str]] = {}
-    for place_id, lat, lng in ranked_points:
-        cells.setdefault(_cell(lat, lng, cell_km), []).append(place_id)
-
+    """(placeId, lat, lng)를 순위 순으로 받아 placeId → 지역 이름."""
     result: dict[str, str] = {}
-    used: set[str] = set()
+    rest: list[tuple[str, float, float]] = []
+    for pid, lat, lng in ranked_points:
+        near = min(hubs, key=lambda h: distance_km((lat, lng), (h.lat, h.lng)), default=None)
+        if near is not None and distance_km((lat, lng), (near.lat, near.lng)) <= hub_km:
+            result[pid] = near.name
+        else:
+            rest.append((pid, lat, lng))
+
+    # 중심지 밖: 순위 순, 묶음 첫 장소 기준 거리로 묶는다
+    clusters: list[tuple[tuple[float, float], list[str]]] = []
+    for pid, lat, lng in rest:
+        for seed, members in clusters:
+            if distance_km(seed, (lat, lng)) <= link_km:
+                members.append(pid)
+                break
+        else:
+            clusters.append(((lat, lng), [pid]))
+
+    used = set(result.values())
     unnamed = 0
-    for members in cells.values():
-        hints: Counter[str] = Counter()
-        first: dict[str, int] = {}
-        for i, pid in enumerate(members):
-            for n in (names or {}).get(pid, ()):
-                h = area_hint(n, destination)
-                if h:
-                    hints[h] += 1
-                    first.setdefault(h, i)
-        if hints:
-            label = min(hints, key=lambda h: (-hints[h], first[h], h))
-            k = 2
-            base = label
-            while label in used:  # 떨어진 두 묶음이 같은 동네 이름이면 번호를 붙인다
+    for _, members in clusters:
+        label = _hint_label(members, names or {}, destination)
+        if label is not None:
+            k, base = 2, label
+            while label in used:  # 떨어진 두 묶음(또는 중심지)이 같은 이름이면 번호를 붙인다
                 label, k = f"{base} {k}", k + 1
         else:
             unnamed += 1
