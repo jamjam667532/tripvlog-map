@@ -43,7 +43,7 @@ function importErrorMessage(err: unknown): string {
 
 function Notice() {
   return (
-    <p className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs leading-relaxed text-stone-700">
+    <p className="rounded-2xl bg-paper px-4 py-3 text-xs leading-relaxed text-stone-700">
       관심사를 분석하려고 <b>구독 채널과 좋아요한 영상의 제목·설명</b>을 학교 AI 게이트웨이(AWS Bedrock)로 보냅니다.
       이름·이메일·토큰은 보내지 않아요. 원본 목록은 저장하지 않고, 분석 결과(관심사·채널 ID)만 25일 보관한 뒤 지웁니다.
     </p>
@@ -61,9 +61,9 @@ function InterestRow({
 }) {
   const on = !interest.hidden;
   return (
-    <li className={`flex flex-col gap-2 border-b border-stone-200 py-4 last:border-b-0 ${on ? "" : "opacity-70"}`}>
+    <li className={`flex flex-col gap-2 border-b border-line py-4 last:border-b-0 ${on ? "" : "opacity-70"}`}>
       <div className="flex items-center justify-between gap-3">
-        <span className={`text-lg font-bold ${on ? "text-ink" : "text-stone-500 line-through"}`}>{interest.label}</span>
+        <span className={`text-lg font-bold ${on ? "text-ink" : "text-stone-600 line-through"}`}>{interest.label}</span>
         <button
           type="button"
           role="switch"
@@ -71,13 +71,13 @@ function InterestRow({
           aria-label={`${interest.label} 관심사 추천에 반영`}
           disabled={busy}
           onClick={onToggle}
-          className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${on ? "bg-accent" : "bg-stone-400"}`}
+          className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${on ? "bg-ink" : "bg-stone-300"}`}
         >
           <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
         </button>
       </div>
       <div className="flex items-center gap-2" title="근거가 된 채널·영상 수로 정한 비중">
-        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-100">
+        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper">
           <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.round(interest.weight * 100)}%` }} />
         </span>
         <span className="w-9 text-right text-xs tabular-nums text-stone-600">{Math.round(interest.weight * 100)}%</span>
@@ -146,7 +146,7 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
       type="button"
       onClick={() => onConnect(false)}
       disabled={connecting}
-      className="rounded-xl bg-ink px-4 py-2.5 text-sm font-bold text-white transition hover:bg-ink-soft disabled:opacity-60"
+      className="rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white transition hover:bg-ink-soft disabled:opacity-60"
     >
       {connecting ? "구독·좋아요를 분석하고 있어요 (최대 30초)…" : label}
     </button>
@@ -155,9 +155,9 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
   return (
     <section aria-label="내 유튜브 취향" className="flex w-full flex-col gap-4">
       {me.isPending ? (
-        <p className="text-sm text-stone-500">내 취향을 불러오는 중…</p>
+        <p className="text-sm text-stone-600">내 취향을 불러오는 중…</p>
       ) : me.isError ? (
-        <p className="text-sm text-red-700">내 취향을 불러오지 못했어요.</p>
+        <p className="text-sm text-accent-strong">내 취향을 불러오지 못했어요.</p>
       ) : !linked ? (
         <>
           <div>
@@ -177,12 +177,12 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
         <>
           <div className="flex items-baseline justify-between gap-3">
             <p className="font-bold text-ink">이렇게 분석했어요</p>
-            <span className="text-xs text-stone-500">
+            <span className="text-xs text-stone-600">
               {date(data.syncedAt)} 연결 · {date(data.resyncDueAt)}까지 사용
             </span>
           </div>
           {lastImport && (
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-stone-600">
               구독 {lastImport.subscriptionsChecked}개 · 좋아요 영상 {lastImport.likedChecked}개를 살펴봤어요.
             </p>
           )}
@@ -220,14 +220,14 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
             )}
           </div>
 
-          {toggle.isError && <p role="alert" className="text-sm text-red-700">설정을 저장하지 못했어요.</p>}
+          {toggle.isError && <p role="alert" className="text-sm text-accent-strong">설정을 저장하지 못했어요.</p>}
 
-          <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-4">
+          <div className="flex flex-wrap gap-2 border-t border-line pt-4">
             <button
               type="button"
               onClick={() => onConnect(true)}
               disabled={connecting}
-              className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm text-stone-700 hover:border-stone-500 disabled:opacity-60"
+              className="rounded-full border border-line px-3.5 py-1.5 text-sm text-stone-700 hover:border-ink disabled:opacity-60"
             >
               {connecting ? "다시 분석하는 중…" : "다시 분석"}
             </button>
@@ -235,7 +235,7 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
               type="button"
               onClick={() => disconnect.mutate()}
               disabled={disconnect.isPending}
-              className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm text-stone-700 hover:border-red-400 hover:text-red-700 disabled:opacity-60"
+              className="rounded-full border border-line px-3.5 py-1.5 text-sm text-stone-700 hover:border-accent hover:text-accent-strong disabled:opacity-60"
             >
               연결 해제
             </button>
@@ -244,7 +244,7 @@ export default function TastePanel({ api, user, onUnauthorized, onConnect, conne
       )}
 
       {(connectError != null || youtubeError) && !connecting && (
-        <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-strong">
           {youtubeError ? youtubeErrorMessage(youtubeError) : importErrorMessage(connectError)}
         </p>
       )}

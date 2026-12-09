@@ -49,7 +49,7 @@ describe("App", () => {
     }
     expect(screen.getByRole("button", { name: "쇼핑" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: "맛집" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /세부 조건/ })).toHaveTextContent("맛집 · 카페·포토스팟 · 관광·역사");
+    expect(screen.getByRole("button", { name: /세부 조건/ })).toHaveTextContent("맛집, 카페·포토스팟, 관광·역사");
   });
 
   it("작업이 끝나면 표본 수와 함께 결과를 보여 주고, 카드를 펼치면 근거가 나온다", async () => {
@@ -84,7 +84,6 @@ describe("App", () => {
 
   it("Google로 시작하기 한 번에 로그인과 유튜브 분석이 끝나 내 취향 화면을 보여 주고, 관심사를 끄고 검색하면 관심사로 찾은 장소가 표시된다", async () => {
     renderApp(0, createMockAuth());
-    expect(screen.getByText(/지금은 체험 모드예요/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Google로 시작하기/ }));
     // 별도의 "유튜브 연결" 단계 없이 바로 분석 결과(근거 제목 포함)
@@ -104,7 +103,7 @@ describe("App", () => {
 
     // 로그아웃하면 로그인 작업은 닫고 처음 화면으로
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
-    expect(await screen.findByText(/지금은 체험 모드예요/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Google로 시작하기/ })).toBeInTheDocument();
   });
 
   it("연결이 해제된 상태에서는 게이트웨이 안내와 함께 다시 연결할 수 있다", async () => {

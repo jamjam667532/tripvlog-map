@@ -1,7 +1,7 @@
 // 지도 위 동선(결정 0017): 날짜별 번호 핀, 경로 선(서버가 준 encodedPolyline), 숙소 핀.
 // 경로가 없는 구간(estimated)은 직선 점선으로. 좌표는 지도에만 쓰고 로그에 남기지 않는다.
 import { AdvancedMarker, Polyline, useMap } from "@vis.gl/react-google-maps";
-import { useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 
 import { cameraFor } from "../mapCamera";
 import type { ResultPlace } from "../types";
@@ -69,7 +69,13 @@ export default function RouteLayer({ plan, places, day, focusId }: Props) {
         const at = (id: string | undefined): LatLng | undefined => (id ? coords.get(id) : hotel && { lat: hotel.lat, lng: hotel.lng });
         return d.legs.map((leg, i) => {
           if (leg.encodedPolyline && !leg.estimated) {
-            return <Polyline key={`${d.day}-${i}-line`} encodedPath={leg.encodedPolyline} strokeColor={color} strokeOpacity={0.85} strokeWeight={5} />;
+            // 흰 테두리를 깔아 지도 위 도로·철도 선과 구분한다
+            return (
+              <Fragment key={`${d.day}-${i}-line`}>
+                <Polyline encodedPath={leg.encodedPolyline} strokeColor="white" strokeOpacity={0.9} strokeWeight={9} />
+                <Polyline encodedPath={leg.encodedPolyline} strokeColor={color} strokeOpacity={1} strokeWeight={5} />
+              </Fragment>
+            );
           }
           const a = at(leg.fromPlaceId);
           const b = at(leg.toPlaceId);

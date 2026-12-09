@@ -199,8 +199,8 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
       type="button"
       aria-current={view === target ? "page" : undefined}
       onClick={() => setView(target)}
-      className={`min-h-9 rounded-md px-3 text-sm ${
-        view === target ? "bg-stone-100 font-semibold text-ink" : "text-stone-600 hover:text-ink"
+      className={`min-h-9 rounded-full px-3.5 text-sm ${
+        view === target ? "bg-paper font-semibold text-ink" : "text-stone-600 hover:text-ink"
       }`}
     >
       {label}
@@ -208,16 +208,15 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
   );
 
   return (
-    <div className="flex h-dvh flex-col bg-white text-stone-900">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 text-ink sm:px-6">
-        <button type="button" onClick={reset} className="flex items-baseline gap-2 text-left">
-          <h1 className="text-[17px] font-bold tracking-tight">
-            tripvlog<span className="text-accent-strong">·</span>map
-          </h1>
-          <span className="hidden text-xs text-stone-600 sm:inline">여행 브이로그 근거 지도</span>
+    <div className="flex h-dvh flex-col bg-white text-ink">
+      <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 text-ink sm:px-8">
+        <button type="button" onClick={reset} className="flex items-center gap-2 text-left">
+          {/* 로고: 녹화(REC) 점 + 이름. 영상을 대신 봐 주는 서비스라는 뜻 */}
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-accent" />
+          <h1 className="text-[19px] font-extrabold tracking-[-0.03em]">clicktotrip</h1>
+          <span className="hidden border-l border-line pl-2.5 text-[13px] text-stone-600 sm:inline">여행 브이로그 근거 지도</span>
         </button>
         <div className="flex items-center gap-2">
-          {api.mode === "mock" && <span className="text-xs font-semibold text-accent-strong">시연 모드</span>}
           {authClient &&
             (user ? (
               // key: 로그인 전 요소(Google 버튼)를 재사용하지 않게 한다
@@ -244,7 +243,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
                 type="button"
                 onClick={() => startGoogle()}
                 disabled={signIn.isPending}
-                className="flex min-h-9 items-center gap-2 rounded-md border border-stone-300 bg-white px-3.5 text-sm font-semibold text-ink transition hover:border-stone-500 disabled:opacity-70"
+                className="flex min-h-10 items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink shadow-sm transition hover:shadow-md disabled:opacity-70"
               >
                 <span aria-hidden="true" className="font-black text-[#4285F4]">
                   G
@@ -275,21 +274,25 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
           </div>
         </main>
       ) : onHome ? (
-        <main className="flex flex-1 flex-col overflow-y-auto bg-white px-4 py-10 sm:py-20">
-          <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
-            <div className="flex max-w-2xl flex-col gap-4">
-              <p className="text-4xl leading-tight font-bold tracking-tight text-ink sm:text-5xl">브이로그 5편, 대신 봐 드릴게요.</p>
-              <p className="text-lg leading-relaxed text-stone-700">
+        <main className="flex flex-1 flex-col overflow-y-auto bg-white px-4 pt-12 pb-16 sm:pt-24">
+          <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-10">
+            <div className="flex max-w-3xl flex-col items-center gap-4 text-center">
+              <p className="text-[40px] leading-[1.15] font-extrabold tracking-[-0.035em] text-ink sm:text-[56px]">
+                브이로그 5편,
+                <br />
+                대신 봐 드릴게요.
+              </p>
+              <p className="text-[17px] leading-relaxed text-stone-600">
                 여러 채널이 실제로 들른 곳만, 영상 몇 분에 나왔는지와 함께 지도에 모아요.
               </p>
             </div>
             {authClient && !user && signIn.isPending && (
-              <p role="status" className="w-full max-w-2xl rounded-md border border-line px-5 py-4 text-sm text-stone-700">
+              <p role="status" className="w-full max-w-2xl rounded-2xl border border-line px-5 py-4 text-sm text-stone-700">
                 Google에서 로그인하고, 구독·좋아요를 분석하고 있어요. 처음에는 최대 30초쯤 걸려요…
               </p>
             )}
             {authClient && !user && signIn.isError && (
-              <p role="alert" className="w-full max-w-2xl rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              <p role="alert" className="w-full max-w-2xl rounded-2xl bg-accent-soft px-4 py-3 text-sm text-accent-strong">
                 {signIn.error instanceof ApiError
                   ? "로그인하지 못했어요. 잠시 후 다시 시도해 주세요."
                   : "Google 창이 닫혔어요. 다시 눌러 주세요."}
@@ -310,15 +313,9 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
                 ) : undefined
               }
             />
-            <div className="mt-6 w-full border-t border-line pt-8">
+            <div className="mt-10 w-full">
               <HowItWorks />
             </div>
-            {authClient && !user && (
-              <p className="max-w-2xl text-sm text-stone-700">
-                지금은 체험 모드예요. Google로 시작하면 구독·좋아요에서 관심사(예: 건축, 역사)를 찾아 그에 맞는 여행
-                영상을 골라 드려요.
-              </p>
-            )}
           </div>
         </main>
       ) : needsLogin ? (
@@ -327,7 +324,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
           <p className="max-w-md text-center text-sm text-stone-700">
             로그인한 계정으로 요청한 분석이에요. 오른쪽 위에서 같은 계정으로 로그인하면 이어서 볼 수 있어요.
           </p>
-          <button type="button" onClick={reset} className="min-h-11 rounded-md bg-accent px-5 font-bold text-white">
+          <button type="button" onClick={reset} className="min-h-12 rounded-full bg-accent px-6 font-bold text-white">
             새로 검색
           </button>
         </main>
@@ -339,7 +336,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
             {result?.failedVideos ? `(실패 ${result.failedVideos}편)` : ""}. AI 요청 한도에 걸렸을 수 있으니 잠시 후 다시
             시도해 주세요.
           </p>
-          <button type="button" onClick={reset} className="min-h-11 rounded-md bg-accent px-5 font-bold text-white">
+          <button type="button" onClick={reset} className="min-h-12 rounded-full bg-accent px-6 font-bold text-white">
             새로 검색
           </button>
         </main>

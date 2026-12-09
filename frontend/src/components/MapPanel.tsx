@@ -97,6 +97,8 @@ export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshI
         {!route && places.map((p) => {
           const on = p.placeId === selectedId;
           const fresh = freshIds.has(p.placeId);
+          // 상위 10곳만 큰 핀, 나머지는 작게: 도톤보리처럼 몰린 곳에서 겹침을 줄이고 순위가 먼저 읽히게
+          const major = p.rank <= 10;
           return (
             <AdvancedMarker
               key={p.placeId}
@@ -107,12 +109,14 @@ export default function MapPanel({ places, fitPlaces, easeIn, selectedId, freshI
             >
               {/* Pin 컴포넌트는 만든 뒤 색·크기 변경이 반영되지 않아 직접 그린다 */}
               <span
-                className={`pin-drop flex items-center justify-center rounded-md border-2 border-white font-bold text-white shadow-md transition-all duration-300 ${
+                className={`pin-drop flex items-center justify-center rounded-full font-bold shadow-[0_2px_8px_rgba(0,0,0,0.22)] transition-all duration-200 hover:scale-110 ${
                   on
-                    ? "h-10 w-10 bg-accent text-base"
+                    ? "h-10 min-w-10 scale-110 bg-ink px-2 text-base text-white"
                     : fresh
-                      ? "h-9 w-9 bg-fresh text-sm ring-4 ring-fresh/30"
-                      : "h-8 w-8 bg-ink text-sm"
+                      ? "h-8 min-w-8 bg-fresh px-1.5 text-sm text-white"
+                      : major
+                        ? "h-8 min-w-8 border-2 border-ink bg-white px-1.5 text-sm text-ink"
+                        : "h-6 min-w-6 border-[1.5px] border-ink/70 bg-white px-1 text-[11px] text-ink"
                 }`}
               >
                 {p.rank}
