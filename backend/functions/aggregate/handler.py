@@ -28,6 +28,7 @@ from botocore.exceptions import ClientError
 from shared.clients.bedrock import GatewayChat
 from shared.clients.highlight import HIGHLIGHT_VERSION, GatewayHighlighter, Highlighter
 from shared.clients.secrets import SECRET_LLM_API_KEY, SECRET_LLM_BASE_URL, get_secret
+from shared.data import city_hubs
 from shared.repos import Repos, analysis_key, highlight_key, live_result_key, result_key, with_refs
 from shared.rules.aggregation import (
     PlaceAggregate,
@@ -320,6 +321,8 @@ def build_result(job: JobItem, deps: Deps, now: datetime) -> JobResult:
         # 지역 이름은 영상 표기의 동네 이름에서(Google 이름 아님)
         names={pid: [n for _, n in named] for pid, named in names_by_place.items()},
         destination=job.request.destination,
+        # 결정 0018: 도시별 동네 중심지(사람이 만든 목록)가 있으면 그 이름으로
+        hubs=city_hubs(job.request.destination),
     )
     by_id = {a.place_id: a for a in aggregates}
     highlights = _stored_highlights(done, deps)
