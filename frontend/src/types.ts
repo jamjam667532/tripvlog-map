@@ -221,7 +221,7 @@ export type RouteSlot = "EARLY" | "LATE"; // 영상 시간대 근거: 아침·�
 export interface RouteRequest {
   days: number; // 1~7
   hotelPlaceIds: string[]; // 1개(매일 같은 숙소) 또는 days개(날짜별)
-  placeIds?: string[]; // 최대 30. 없으면 서버가 순위 상위 하루 4곳
+  placeIds?: string[]; // 최대 30. 없으면 서버가 순위 상위부터 하루 상한(6곳)까지
   travelMode?: TravelMode;
 }
 
@@ -239,6 +239,8 @@ export interface RouteLeg {
   durationSec?: number;
   distanceM?: number;
   estimated: boolean; // true: Google 경로가 없어 직선거리로 어림(경로 선 없음)
+  // 실제로 받은 경로의 수단. 대중교통 경로가 없으면(일본 등) 도보·차일 수 있다. 어림이면 없음
+  travelMode?: TravelMode;
   encodedPolyline?: string;
 }
 
@@ -256,5 +258,6 @@ export interface RouteResponse {
   jobId: string;
   travelMode: TravelMode;
   days: RouteDay[];
-  skippedPlaceIds: string[];
+  skippedPlaceIds: string[]; // 하루 상한 초과·결과에 없음
+  farPlaceIds?: string[]; // 숙소에서 너무 멀어(직선 15km, 도보 4km 넘게) 뺀 장소. 예전 서버는 없음
 }
