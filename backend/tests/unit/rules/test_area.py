@@ -144,6 +144,24 @@ def test_city_hubs_match_aliases_and_spaces() -> None:
 def test_areas_file_is_valid_and_hubs_stay_inside_their_city() -> None:
     data = AreasFile.model_validate(json.loads(AREAS_PATH.read_text(encoding="utf-8"))).root
     assert {"도쿄", "오사카", "교토", "타이베이"} <= set(data)
+    # 12/10 실서버에서 검색된 도시(결정 0018 추가분)
+    assert {
+        "후쿠오카",
+        "삿포로",
+        "나고야",
+        "히로시마",
+        "센다이",
+        "니가타",
+        "싱가포르",
+        "하노이",
+        "홍콩",
+        "선전",
+        "상하이",
+        "가오슝",
+    } <= set(data)
+    keys = [k for c, a in data.items() for k in (c, *a.aliases)]
+    norm = ["".join(k.split()).casefold() for k in keys]
+    assert len(norm) == len(set(norm))  # 다른 도시와 별칭이 겹치지 않는다
     for city, areas in data.items():
         pts = [(h.lat, h.lng) for h in areas.hubs]
         center = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
