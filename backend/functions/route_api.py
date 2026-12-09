@@ -1,10 +1,11 @@
 """[결정 0017] 동선 추천 공통 부분 (api_public 게스트, api_jobs 로그인).
 
 끝난 작업의 결과 장소로 동선을 만든다. 저장하지 않는다.
-1. 넣을 장소를 고르고 동네로 묶는다(rules/route).
-2. 숙소 좌표(Places) → 숙소에서 동네까지 이동 시간(Routes 표) → 동네를 날짜에 나눈다.
+1. 숙소 좌표(Places). 숙소에서 너무 먼 장소를 빼고, 넣을 장소를 골라 동네로 묶는다(rules/route).
+2. 동네를 숙소에 나누고(숙소가 둘 이상이면 Routes 표), 숙소마다 방향 순서로 날짜에 자른다.
 3. 날짜마다 숙소·장소 사이 이동 시간 표 → 이동 시간 합이 가장 작은 순서.
 4. 정한 순서의 구간 경로(경로 선)와 Bedrock 날짜별 설명을 같이 받는다.
+   대중교통 경로가 없는 구간(예: 일본)은 도보(가까우면)·자동차 경로를 받아 그 수단으로 표시한다.
 Google 호출이 실패하거나 경로가 없으면 직선거리로 어림하고 estimated로 표시한다.
 
 숙소 ID·좌표, Routes 응답은 로그에 남기지 않는다(개수와 오류 종류만).
@@ -28,16 +29,19 @@ from shared.clients.places import PlaceLocator
 from shared.clients.route_summary import RouteSummarizer
 from shared.clients.routes import MAX_MATRIX_ELEMENTS, Leg, Point, RoutesClient
 from shared.repos import Repos
+from shared.rules.area import distance_km
 from shared.rules.route import (
     Stop,
     accept_summary,
     area_sequence,
-    assign_days,
     best_order,
     centroid,
     choose_stops,
+    drop_far,
     estimate_sec,
     group_areas,
+    leg_modes,
+    plan_days,
     slot_of,
 )
 from shared.schemas.api import TERMINAL_STATUSES
@@ -58,7 +62,7 @@ logger = logging.getLogger(__name__)
 
 # API Gateway 통합 제한 29초. 콜드 스타트·keys.json 읽기·Bedrock 응답 몫을 남긴다
 DEADLINE_SEC = 20.0
-WORKERS = 8
+WORKERS = 16  # 구간마다 대중교통 → 도보·자동차를 차례로 물을 수 있다
 SUMMARY_TIMEOUT_SEC = 12.0
 GOOGLE_TIMEOUT_SEC = 8.0
 
@@ -166,7 +170,6 @@ def _matrix(
 
 def plan_route(result: JobResult, req: RouteRequest, deps: RouteDeps) -> RouteResponse:
     mode = req.travel_mode
-    chosen, skipped = choose_stops(_stops(result), req.place_ids, req.days)
     # with 문은 끝날 때 남은 호출을 기다리므로 쓰지 않는다(마감 뒤에는 기다리지 않는다)
     pool = ThreadPoolExecutor(max_workers=WORKERS)
     try:
@@ -187,25 +190,27 @@ def plan_route(result: JobResult, req: RouteRequest, deps: RouteDeps) -> RouteRe
             hotel_ids.index(req.hotel_place_ids[req.hotel_of_day(d)]) for d in range(req.days)
         ]
 
-        # 숙소 → 동네 이동 시간으로 동네를 날짜에 나눈다
+        # 숙소에서 너무 먼 곳을 빼고 넣을 장소를 고른다
+        near, far = drop_far(_stops(result), hotels, mode)
+        selected = req.place_ids
+        if selected is not None:
+            far = [p for p in far if p in set(selected)]
+            selected = [p for p in selected if p not in set(far)]
+        chosen, skipped = choose_stops(near, selected, req.days)
+
+        # 동네를 숙소에 나누고(숙소가 둘 이상일 때만 Routes 표), 숙소마다 방향 순서로 날짜에 자른다
         groups = group_areas(chosen)
         centers = [centroid(g) for g in groups]
-        hotel_area = run.gather(
-            [
-                _matrix(run, [h], centers, mode)
-                for h in hotels
-                if len(centers) <= MAX_MATRIX_ELEMENTS
-            ],
-            "matrix",
-        )
+        hotel_area: list[list[list[int | None]] | None] = []
+        if len(hotels) > 1 and centers and len(centers) <= MAX_MATRIX_ELEMENTS:
+            hotel_area = run.gather([_matrix(run, [h], centers, mode) for h in hotels], "matrix")
 
         def area_cost(h: int, g: int) -> float:
             row = hotel_area[h] if h < len(hotel_area) else None
             sec = row[0][g] if row else None
             return sec if sec is not None else estimate_sec(hotels[h], centers[g], mode)
 
-        plan = assign_days([len(g) for g in groups], day_hotels, area_cost)
-        day_stops = [[s for g in plan[d] for s in groups[g]] for d in range(req.days)]
+        day_stops = plan_days(groups, hotels, day_hotels, area_cost)
 
         # 날짜마다 숙소·장소 이동 시간 표 → 순서
         points = [
@@ -249,8 +254,23 @@ def plan_route(result: JobResult, req: RouteRequest, deps: RouteDeps) -> RouteRe
                 continue
             idx = [0, *(day_stops[d].index(s) + 1 for s in stops), 0]
             leg_specs.extend((d, a, b) for a, b in itertools.pairwise(idx))
+
+        def transit_possible(d: int, a: int, b: int) -> bool:
+            m = day_matrix[d]
+            return m is None or m[a][b] is not None  # 표가 없으면 모른다
+
         leg_futures = [
-            pool.submit(deps.routes.route, points[d][a], points[d][b], mode)
+            pool.submit(
+                _fetch_leg,
+                deps.routes,
+                points[d][a],
+                points[d][b],
+                leg_modes(
+                    mode,
+                    distance_km(points[d][a], points[d][b]),
+                    transit_possible(d, a, b),
+                ),
+            )
             for d, a, b in leg_specs
         ]
         summary_future = (
@@ -259,6 +279,10 @@ def plan_route(result: JobResult, req: RouteRequest, deps: RouteDeps) -> RouteRe
             else None
         )
         legs_out = run.gather(leg_futures, "route")
+        for got in legs_out:  # 오류 없이 경로가 없던 구간·다른 수단으로 받은 구간도 센다
+            if got is not None and (got[1] != mode or got[0] is None):
+                key = f"route:{got[1] if got[0] is not None else 'none'}"
+                run.failures[key] = run.failures.get(key, 0) + 1
         summaries: dict[int, str] = {}
         if summary_future is not None:
             got_s = run.gather([summary_future], "summary")[0]
@@ -294,24 +318,50 @@ def plan_route(result: JobResult, req: RouteRequest, deps: RouteDeps) -> RouteRe
     if run.failures:
         logger.warning("route: fallbacks %s", dict(sorted(run.failures.items())))
     logger.info(
-        "route: days=%d stops=%d skipped=%d mode=%s", req.days, len(chosen), len(skipped), mode
+        "route: days=%d stops=%d skipped=%d far=%d mode=%s",
+        req.days,
+        len(chosen),
+        len(skipped),
+        len(far),
+        mode,
     )
     return RouteResponse(
-        job_id=result.job_id, travel_mode=mode, days=days, skipped_place_ids=skipped
+        job_id=result.job_id,
+        travel_mode=mode,
+        days=days,
+        skipped_place_ids=skipped,
+        far_place_ids=far,
     )
+
+
+def _fetch_leg(
+    routes: RoutesClient, a: Point, b: Point, modes: Sequence[TravelMode]
+) -> tuple[Leg | None, TravelMode]:
+    """modes 순서대로 물어 처음 받은 경로와 그 수단. 다 없으면 (None, 마지막 수단)."""
+    for m in modes:
+        leg = routes.route(a, b, m)
+        if leg is not None:
+            return leg, m
+    return None, modes[-1]
 
 
 def _leg(
-    stops: Sequence[Stop], a: int, b: int, leg: Leg | None, fallback: tuple[float, bool]
+    stops: Sequence[Stop],
+    a: int,
+    b: int,
+    got: tuple[Leg | None, TravelMode] | None,
+    fallback: tuple[float, bool],
 ) -> RouteLeg:
     from_id = stops[a - 1].place_id if a else None
     to_id = stops[b - 1].place_id if b else None
-    if leg is not None:
+    leg, used = got if got is not None else (None, None)
+    if leg is not None and used is not None:
         return RouteLeg(
             from_place_id=from_id,
             to_place_id=to_id,
             duration_sec=leg.duration_sec,
             distance_m=leg.distance_m,
+            travel_mode=used,
             encoded_polyline=leg.encoded_polyline,
         )
     sec, estimated = fallback
