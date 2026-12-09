@@ -29,7 +29,7 @@ class RouteRequest(CamelModel):
     days: Annotated[int, Field(ge=1, le=MAX_DAYS)]
     # 하나면 모든 날 같은 숙소, 아니면 날짜마다 하나(days개)
     hotel_place_ids: Annotated[list[PlaceIdStr], Field(min_length=1, max_length=MAX_DAYS)]
-    # 넣을 장소. 없으면 순위 상위부터 하루 상한까지
+    # 넣을 장소. 없으면 순위 상위부터 하루 상한(6곳)까지
     place_ids: Annotated[list[PlaceIdStr], Field(min_length=1, max_length=MAX_SELECTED)] | None = (
         None
     )
@@ -62,6 +62,8 @@ class RouteLeg(CamelModel):
     distance_m: NonNegative | None = None
     # True면 Google 경로가 없어 직선거리로 어림한 값
     estimated: bool = False
+    # 실제로 받은 경로의 수단. 대중교통 경로가 없으면 도보·자동차일 수 있다. 어림이면 없음
+    travel_mode: TravelMode | None = None
     encoded_polyline: str | None = None
 
 
@@ -80,6 +82,7 @@ class RouteResponse(CamelModel):
     travel_mode: TravelMode
     days: list[RouteDay]
     skipped_place_ids: list[str] = Field(default_factory=list)  # 상한·결과에 없음으로 뺀 장소
+    far_place_ids: list[str] = Field(default_factory=list)  # 숙소에서 너무 멀어 뺀 장소
 
 
 class RouteSummaryTask(CamelModel):

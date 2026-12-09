@@ -79,11 +79,16 @@ class FakeLocator:
 
 
 class FakeRoutes:
-    """직선 어림을 실제 시간인 척 돌려준다. fail이면 모든 호출이 실패한다."""
+    """직선 어림을 실제 시간인 척 돌려준다. fail이면 모든 호출이 실패한다.
 
-    def __init__(self, fail: bool = False) -> None:
+    no_transit이면 일본처럼 대중교통 경로만 오류 없이 "없음".
+    """
+
+    def __init__(self, fail: bool = False, no_transit: bool = False) -> None:
         self.fail = fail
+        self.no_transit = no_transit
         self.calls = 0
+        self.route_modes: list[str] = []
 
     def matrix(
         self, origins: Sequence[Point], destinations: Sequence[Point], mode: TravelMode
@@ -91,12 +96,20 @@ class FakeRoutes:
         self.calls += 1
         if self.fail:
             raise OSError("down")
+        if self.no_transit and mode == "TRANSIT":
+            return [
+                [0 if i == j else None for j in range(len(destinations))]
+                for i in range(len(origins))
+            ]
         return [[estimate_sec(o, d, mode) for d in destinations] for o in origins]
 
     def route(self, origin: Point, destination: Point, mode: TravelMode) -> Leg | None:
         self.calls += 1
+        self.route_modes.append(mode)
         if self.fail:
             raise OSError("down")
+        if self.no_transit and mode == "TRANSIT":
+            return None
         return Leg(
             duration_sec=estimate_sec(origin, destination, mode),
             distance_m=100,
@@ -175,6 +188,7 @@ def test_two_hotels_split_areas_by_day_and_night_place_goes_last(
     assert "fromPlaceId" not in legs[0]  # 숙소에서 출발(null은 응답에서 빠진다)
     assert [leg.get("toPlaceId") for leg in legs] == ["namba-cafe", "dotonbori-night", None]
     assert all(leg["encodedPolyline"] == "poly" and not leg["estimated"] for leg in legs)
+    assert all(leg["travelMode"] == "TRANSIT" for leg in legs)
     assert day2["totalSec"] == sum(leg["durationSec"] for leg in legs)
     assert day1["summary"].endswith("에서 시작해요.")
     # 숙소·좌표는 응답에도 Bedrock 입력에도 없다
@@ -191,6 +205,57 @@ def test_google_failure_falls_back_to_estimates(repos: Repos, settings: Settings
     assert status == 200
     legs = body["days"][0]["legs"]
     assert legs and all(leg["estimated"] and "encodedPolyline" not in leg for leg in legs)
+
+
+def test_no_transit_routes_fall_back_to_walk_or_drive(repos: Repos, settings: Settings) -> None:
+    f = (FakeLocator(), FakeRoutes(no_transit=True), FakeSummarizer())
+    job_id = finished_job(repos)
+    status, body = public(repos, settings, f, job_id, {"days": 1, "hotelPlaceIds": ["hotel-namba"]})
+    assert status == 200
+    legs = body["days"][0]["legs"]
+    assert legs and all(not leg["estimated"] and leg["encodedPolyline"] for leg in legs)
+    modes = {leg["travelMode"] for leg in legs}
+    assert "TRANSIT" not in modes and modes <= {"WALK", "DRIVE"}
+    assert "WALK" in modes  # 난바·도톤보리 사이는 2 km 안
+    # 표에서 대중교통이 없다고 나온 구간은 대중교통 경로를 다시 묻지 않는다
+    assert "TRANSIT" not in f[1].route_modes
+
+
+def test_place_far_from_hotel_is_dropped(repos: Repos, settings: Settings, fakes: Any) -> None:
+    job = guest_job(status="SUCCEEDED")
+    key = result_key(str(job.job_id))
+    r = result(str(job.job_id))
+    kyoto = r.places[0].model_copy(update={"place_id": "kyoto-temple", "lat": 35.0, "lng": 135.77})
+    repos.blobs.put_model(key, r.model_copy(update={"places": [*r.places, kyoto]}))
+    repos.jobs.create(job.model_copy(update={"result_s3_key": key}))
+    status, body = public(
+        repos, settings, fakes, str(job.job_id), {"days": 1, "hotelPlaceIds": ["hotel-namba"]}
+    )
+    assert status == 200
+    assert body["farPlaceIds"] == ["kyoto-temple"]
+    assert "kyoto-temple" not in {s["placeId"] for s in body["days"][0]["stops"]}
+    # 골라서 넣어도 멀면 뺀다(결과에 없는 장소와 구분)
+    status, body = public(
+        repos,
+        settings,
+        fakes,
+        str(job.job_id),
+        {"days": 1, "hotelPlaceIds": ["hotel-namba"], "placeIds": ["kyoto-temple", "namba-cafe"]},
+    )
+    assert body["farPlaceIds"] == ["kyoto-temple"] and body["skippedPlaceIds"] == []
+    assert [s["placeId"] for s in body["days"][0]["stops"]] == ["namba-cafe"]
+
+
+def test_one_hotel_splits_days_by_direction(repos: Repos, settings: Settings, fakes: Any) -> None:
+    # 숙소 하나(난바)로 2일: 우메다(북쪽) 둘은 같은 날, 난바·도톤보리는 다른 날
+    job_id = finished_job(repos)
+    status, body = public(
+        repos, settings, fakes, job_id, {"days": 2, "hotelPlaceIds": ["hotel-namba"]}
+    )
+    assert status == 200
+    days = [{s["placeId"] for s in d["stops"]} for d in body["days"]]
+    assert {"umeda-ramen", "umeda-sky"} in days
+    assert fakes[1].calls > 0
 
 
 def test_google_quota_on_hotel_lookup_is_503_not_hotel_not_found(
