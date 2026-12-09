@@ -1,6 +1,6 @@
 // 동선 추천(결정 0017) 화면이 같이 쓰는 타입·상수·문구. 숙소·경로는 저장하지 않는다(화면 메모리에만).
 import { ApiError } from "./api";
-import type { RouteRequest, RouteResponse } from "./types";
+import type { RouteLeg, RouteRequest, RouteResponse, TravelMode } from "./types";
 
 /** 자동완성에서 고른 숙소. 좌표는 지도 핀에만 쓰고 서버에는 장소 ID만 보낸다. */
 export interface Hotel {
@@ -12,7 +12,9 @@ export interface Hotel {
 
 // 서버 규칙(backend/shared/rules/route.py)과 같은 값. 안내 문구에만 쓴다
 export const PER_DAY_MAX = 6;
-export const PER_DAY_DEFAULT = 4;
+export const PER_DAY_DEFAULT = 6; // 장소를 고르지 않으면 순위 상위부터 하루 상한까지
+/** 숙소에서 이보다 멀면(직선, km) 서버가 동선에서 뺀다(farPlaceIds). */
+export const FAR_KM: Record<TravelMode, number> = { TRANSIT: 15, DRIVE: 15, WALK: 4 };
 export const MAX_DAYS = 7;
 export const MAX_PICK = 30;
 
@@ -44,3 +46,21 @@ export function routeErrorMessage(err: unknown): string | null {
   return "동선을 만들지 못했어요. 잠시 후 다시 눌러 주세요.";
 }
 
+
+const MODE_WORD: Record<TravelMode, string> = { TRANSIT: "대중교통", WALK: "도보", DRIVE: "차" };
+
+/**
+ * 요청한 수단의 경로를 못 받아 다른 수단으로 바꾼 구간이 있으면 안내 한 줄.
+ * 예: 일본은 Google이 대중교통 경로를 주지 않아 서버가 도보(2km 이하)·차 경로로 바꿔 준다.
+ */
+export function modeFallbackNotice(requested: TravelMode, legs: RouteLeg[]): string | null {
+  const got = legs.filter((l) => !l.estimated && l.travelMode).map((l) => l.travelMode!);
+  const others = [...new Set(got.filter((m) => m !== requested))];
+  if (!others.length) return null;
+  const order: TravelMode[] = ["TRANSIT", "WALK", "DRIVE"];
+  const words = order.filter((m) => others.includes(m)).map((m) => MODE_WORD[m]).join("·");
+  const asWhat = `${words}로`;
+  return got.includes(requested)
+    ? `${MODE_WORD[requested]} 경로가 없는 구간은 ${asWhat} 표시했어요.`
+    : `이 도시는 ${MODE_WORD[requested]} 경로를 받을 수 없어 ${asWhat} 표시했어요.`;
+}

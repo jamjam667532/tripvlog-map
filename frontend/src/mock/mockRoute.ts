@@ -1,8 +1,8 @@
 // 시연용 동선(결정 0017). 실제 규칙은 백엔드 rules/route.py: Google Routes 이동 시간으로 순서를 정한다.
 // 여기서는 화면을 확인할 수 있을 만큼만 흉내 낸다: 동네로 묶고, 순위 순, 직선거리로 시간을 어림한다.
 import { ApiError } from "../api";
-import { PER_DAY_DEFAULT, PER_DAY_MAX, type Hotel } from "../route";
-import type { JobResult, ResultPlace, RouteDay, RouteLeg, RouteRequest, RouteResponse, RouteStop } from "../types";
+import { FAR_KM, PER_DAY_DEFAULT, PER_DAY_MAX, type Hotel } from "../route";
+import type { JobResult, ResultPlace, RouteDay, RouteLeg, RouteRequest, RouteResponse, RouteStop, TravelMode } from "../types";
 
 /** 시연 모드에서 자동완성 대신 고르는 숙소(좌표는 근사값). */
 export const DEMO_HOTELS: Hotel[] = [
@@ -45,7 +45,7 @@ function meters(a: { lat: number; lng: number }, b: { lat: number; lng: number }
 }
 
 // 분당 이동 거리(m)와 갈아타기·기다림 몫(초). 어림이라 대충이면 된다
-const SPEED: Record<NonNullable<RouteRequest["travelMode"]>, [number, number]> = {
+const SPEED: Record<TravelMode, [number, number]> = {
   WALK: [75, 0],
   TRANSIT: [350, 360],
   DRIVE: [450, 180],
@@ -57,19 +57,22 @@ function bent(a: { lat: number; lng: number }, b: { lat: number; lng: number }):
   return [[a.lat, a.lng], mid, [b.lat, b.lng]];
 }
 
+const WALK_FALLBACK_M = 2000; // 대중교통 경로가 없을 때 이 거리 이하는 도보, 넘으면 차(서버 규칙과 같게)
+
 function leg(
   from: { id?: string; at?: { lat: number; lng: number } },
   to: { id?: string; at?: { lat: number; lng: number } },
-  mode: NonNullable<RouteRequest["travelMode"]>,
+  mode: TravelMode,
+  transit: boolean,
 ): RouteLeg {
   const base = { ...(from.id ? { fromPlaceId: from.id } : {}), ...(to.id ? { toPlaceId: to.id } : {}) };
-  if (!from.at || !to.at) return { ...base, durationSec: 20 * 60, estimated: true }; // 모르는 숙소: 어림만
+  if (!from.at || !to.at) return { ...base, durationSec: 20 * 60, estimated: true }; // 모르는 숙소: 어림만(수단 없음)
   const m = meters(from.at, to.at);
-  const [perMin, wait] = SPEED[mode];
+  // 일본처럼 Google이 대중교통 경로를 주지 않는 도시: 서버가 도보·차 경로로 바꿔 받는다
+  const got: TravelMode = mode === "TRANSIT" && !transit ? (m <= WALK_FALLBACK_M ? "WALK" : "DRIVE") : mode;
+  const [perMin, wait] = SPEED[got];
   const durationSec = Math.round((m / perMin) * 60 + wait);
-  // 대중교통으로 2km 넘는 숙소 구간은 "경로 없음"으로 흉내 내서 점선을 보여 준다
-  if (mode === "TRANSIT" && (!from.id || !to.id) && m > 2000) return { ...base, durationSec, distanceM: m, estimated: true };
-  return { ...base, durationSec, distanceM: m, estimated: false, encodedPolyline: encodePolyline(bent(from.at, to.at)) };
+  return { ...base, durationSec, distanceM: m, estimated: false, travelMode: got, encodedPolyline: encodePolyline(bent(from.at, to.at)) };
 }
 
 /** 동네 묶음을 날짜에 나눈다: 큰 동네부터, 덜 찬 날에. 하루 상한보다 큰 동네는 나눈다. */
@@ -94,7 +97,10 @@ function splitDays(places: ResultPlace[], days: number): ResultPlace[][] {
   return out.map((d) => [...d].sort((a, b) => a.rank - b.rank));
 }
 
-export function mockRoute(result: JobResult, req: RouteRequest): RouteResponse {
+/**
+ * transit: 그 도시에서 Google이 대중교통 경로를 주는지. 시연 도시(오사카)는 일본이라 기본 false.
+ */
+export function mockRoute(result: JobResult, req: RouteRequest, { transit = false }: { transit?: boolean } = {}): RouteResponse {
   const { days } = req;
   if (!Number.isInteger(days) || days < 1 || days > 7) throw new ApiError(400, "INVALID_REQUEST", "days must be 1..7");
   if (![1, days].includes(req.hotelPlaceIds.length)) throw new ApiError(400, "INVALID_REQUEST", "hotelPlaceIds");
@@ -105,11 +111,16 @@ export function mockRoute(result: JobResult, req: RouteRequest): RouteResponse {
   const ranked = [...result.places].sort((a, b) => a.rank - b.rank);
   const wanted = req.placeIds ? req.placeIds.map((id) => byId.get(id)) : ranked.slice(0, days * PER_DAY_DEFAULT);
   const missing = req.placeIds?.filter((id) => !byId.has(id)) ?? [];
-  const found = wanted.filter((p): p is ResultPlace => !!p).sort((a, b) => a.rank - b.rank);
-  const kept = found.slice(0, days * PER_DAY_MAX);
-  const skipped = [...found.slice(days * PER_DAY_MAX).map((p) => p.placeId), ...missing];
   const mode = req.travelMode ?? "TRANSIT";
   const hotelAt = (id: string) => DEMO_HOTELS.find((h) => h.placeId === id);
+  // 숙소(아는 것 중 가장 가까운 곳)에서 너무 먼 장소는 뺀다. 모르는 숙소뿐이면 거리를 몰라 빼지 않는다
+  const known = req.hotelPlaceIds.map(hotelAt).filter((h): h is Hotel => !!h);
+  const isFar = (p: ResultPlace) => known.length > 0 && Math.min(...known.map((h) => meters(h, p))) > FAR_KM[mode] * 1000;
+  const found = wanted.filter((p): p is ResultPlace => !!p).sort((a, b) => a.rank - b.rank);
+  const far = found.filter(isFar).map((p) => p.placeId);
+  const near = found.filter((p) => !isFar(p));
+  const kept = near.slice(0, days * PER_DAY_MAX);
+  const skipped = [...near.slice(days * PER_DAY_MAX).map((p) => p.placeId), ...missing];
 
   const routeDays: RouteDay[] = splitDays(kept, days).map((stops, i) => {
     const hotelIndex = req.hotelPlaceIds.length === 1 ? 0 : i;
@@ -122,7 +133,7 @@ export function mockRoute(result: JobResult, req: RouteRequest): RouteResponse {
       ...order.map((p) => ({ id: p.placeId, at: { lat: p.lat, lng: p.lng } })),
       { at: hotel },
     ];
-    const legs = order.length ? points.slice(1).map((to, k) => leg(points[k], to, mode)) : [];
+    const legs = order.length ? points.slice(1).map((to, k) => leg(points[k], to, mode, transit)) : [];
     const areas = [...new Set(order.map((p) => p.areaGroup).filter((a): a is string => !!a))];
     const routeStops: RouteStop[] = order.map((p) => ({
       placeId: p.placeId,
@@ -143,5 +154,5 @@ export function mockRoute(result: JobResult, req: RouteRequest): RouteResponse {
     };
   });
 
-  return { jobId: result.jobId, travelMode: mode, days: routeDays, skippedPlaceIds: skipped };
+  return { jobId: result.jobId, travelMode: mode, days: routeDays, skippedPlaceIds: skipped, farPlaceIds: far };
 }

@@ -4,7 +4,17 @@
 import { useMemo, useState } from "react";
 
 import { CATEGORY_SHORT, formatDistance, formatDuration, TRAVEL_MODE_LABEL } from "../format";
-import { MAX_DAYS, MAX_PICK, PER_DAY_DEFAULT, PER_DAY_MAX, routeErrorMessage, type Hotel, type RouteControls } from "../route";
+import {
+  FAR_KM,
+  MAX_DAYS,
+  MAX_PICK,
+  modeFallbackNotice,
+  PER_DAY_DEFAULT,
+  PER_DAY_MAX,
+  routeErrorMessage,
+  type Hotel,
+  type RouteControls,
+} from "../route";
 
 const MODES: TravelMode[] = ["TRANSIT", "WALK", "DRIVE"];
 import { hoursAvailable, useOpeningHours } from "../placeHours";
@@ -36,6 +46,9 @@ function Hours({ placeId, enabled }: { placeId: string; enabled: boolean }) {
   );
 }
 
+// 구간 문구의 수단: "차로 12분"처럼 읽히게(입력 칩은 TRAVEL_MODE_LABEL "차")
+const LEG_MODE: Record<TravelMode, string> = { TRANSIT: "대중교통", WALK: "도보", DRIVE: "차로" };
+
 function LegLine({ leg, mode }: { leg: RouteLeg; mode: TravelMode }) {
   const time = leg.durationSec !== undefined ? formatDuration(leg.durationSec) : null;
   const dist = leg.distanceM !== undefined ? formatDistance(leg.distanceM) : null;
@@ -43,7 +56,8 @@ function LegLine({ leg, mode }: { leg: RouteLeg; mode: TravelMode }) {
     <div className="flex items-center gap-2 py-1 pl-[11px] text-xs text-stone-600">
       <span aria-hidden="true" className={`h-5 border-l-2 ${leg.estimated ? "border-dashed border-stone-400" : "border-stone-300"}`} />
       <span>
-        {TRAVEL_MODE_LABEL[mode]} {time ? (leg.estimated ? `약 ${time}` : time) : "시간 모름"}
+        {/* 실제로 받은 경로의 수단(대중교통이 없으면 도보·차). 예전 서버·어림이면 요청한 수단 */}
+        {leg.estimated ? TRAVEL_MODE_LABEL[mode] : LEG_MODE[leg.travelMode ?? mode]} {time ? (leg.estimated ? `약 ${time}` : time) : "시간 모름"}
         {dist && ` · ${dist}`}
         {leg.estimated && " · 경로를 못 받아 직선거리로 어림"}
       </span>
@@ -92,7 +106,7 @@ function DayRoute({
       {day.areas.length > 0 && <p className="text-sm font-semibold text-stone-800">{day.areas.join(" → ")}</p>}
       {day.summary && <p className="text-sm leading-snug text-stone-700">{day.summary}</p>}
       {day.stops.length === 0 ? (
-        <p className="text-sm text-stone-600">이 날은 넣을 장소가 없어요. 자유롭게 보내세요.</p>
+        <p className="text-sm text-stone-600">이 날 넣을 장소가 없어요. 자유롭게 보내세요.</p>
       ) : (
         <ol className="mt-1 flex flex-col">
           <li>{hotelRow(`${hotel?.name ?? "숙소"}에서 출발`)}</li>
@@ -180,6 +194,8 @@ export default function RoutePanel({ places, route, demo, day, onDay, onFocus }:
   const error = routeErrorMessage(route.error);
   const showForm = editing || (!plan && !route.pending) || !!error;
   const hours = !demo && hoursAvailable();
+  const far = plan?.response.farPlaceIds ?? [];
+  const fallback = plan ? modeFallbackNotice(plan.response.travelMode, plan.response.days.flatMap((d) => d.legs)) : null;
 
   return (
     <div className="flex flex-col">
@@ -250,7 +266,7 @@ export default function RoutePanel({ places, route, demo, day, onDay, onFocus }:
             <legend className="mb-1.5 text-sm font-semibold text-ink">넣을 장소</legend>
             <label className="flex min-h-9 items-center gap-2 text-sm text-stone-700">
               <input type="radio" name="route-places" checked={!choose} onChange={() => setChoose(false)} />
-              순위 높은 곳부터 하루 {PER_DAY_DEFAULT}곳
+              순위 높은 곳부터 하루 {PER_DAY_DEFAULT}곳까지
             </label>
             <label className="flex min-h-9 items-center gap-2 text-sm text-stone-700">
               <input type="radio" name="route-places" checked={choose} onChange={() => setChoose(true)} />
@@ -349,6 +365,9 @@ export default function RoutePanel({ places, route, demo, day, onDay, onFocus }:
               );
             })}
           </div>
+          {fallback && (
+            <p className="mx-5 mt-3 rounded-md bg-accent-soft px-3 py-2 text-sm text-stone-800">{fallback}</p>
+          )}
           <div className="flex flex-col divide-y divide-stone-100">
             {plan.response.days
               .filter((d) => day === null || d.day === day || plan.response.days.length === 1)
@@ -369,6 +388,12 @@ export default function RoutePanel({ places, route, demo, day, onDay, onFocus }:
               하루 상한({PER_DAY_MAX}곳)으로 빠진 장소 {plan.response.skippedPlaceIds.length}곳:{" "}
               {plan.response.skippedPlaceIds.map((id) => (placeById.get(id) ? shortName(placeById.get(id)!.name) : "결과에 없는 장소")).join(", ")}
               . 일수를 늘리면 넣을 수 있어요.
+            </p>
+          )}
+          {far.length > 0 && (
+            <p className="mx-5 my-4 rounded-md bg-paper px-3 py-2 text-sm text-stone-700">
+              숙소에서 멀어({FAR_KM[plan.response.travelMode]}km 넘게) 뺀 장소 {far.length}곳:{" "}
+              {far.map((id) => (placeById.get(id) ? shortName(placeById.get(id)!.name) : "결과에 없는 장소")).join(", ")}
             </p>
           )}
         </>
