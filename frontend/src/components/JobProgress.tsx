@@ -20,7 +20,7 @@ const BADGE: Record<VideoState, string> = {
 export function VideoRow({ video, index, paused }: { video: VideoProgress; index: number; paused: boolean }) {
   return (
     <li className="flex items-center gap-3 py-2.5">
-      <img src={thumbnailUrl(video.videoId)} alt="" loading="lazy" className="h-[63px] w-28 shrink-0 rounded-xl bg-paper object-cover" />
+      <img src={thumbnailUrl(video.videoId)} alt="" loading="lazy" className="h-[63px] w-28 shrink-0 rounded-lg bg-paper object-cover" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="truncate text-sm text-ink">{video.title ?? `영상 ${index + 1}`}</p>
         {video.channelTitle && <p className="truncate text-xs text-stone-600">{video.channelTitle}</p>}

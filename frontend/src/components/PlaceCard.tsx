@@ -139,7 +139,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
             src={photo?.src ?? (videos[0] ? frameUrls(videos[0].videoId)[2] : undefined)}
             alt=""
             loading="lazy"
-            className="h-[88px] w-[88px] rounded-xl bg-stone-200 object-cover"
+            className="h-[88px] w-[88px] rounded-lg bg-stone-200 object-cover"
           />
           <span
             className={`absolute top-1.5 left-1.5 flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold shadow ${
@@ -211,7 +211,7 @@ const PlaceCard = forwardRef<HTMLLIElement, Props>(function PlaceCard(
         <div id={detailsId} className="flex flex-col gap-5 pr-5 pb-5 pl-[122px] text-sm">
           {photo && (
             <figure className="flex flex-col gap-1">
-              <img src={photo.src} alt={`${label.title} 사진`} loading="lazy" className="aspect-[16/9] w-full rounded-xl bg-stone-200 object-cover" />
+              <img src={photo.src} alt={`${label.title} 사진`} loading="lazy" className="aspect-[16/9] w-full rounded-2xl bg-stone-200 object-cover" />
               {photo.author && (
                 <figcaption className="text-[11px] text-stone-600">
                   사진{" "}

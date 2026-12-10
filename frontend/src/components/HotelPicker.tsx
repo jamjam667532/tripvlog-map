@@ -104,7 +104,7 @@ function Search({ label, onChange, near }: Omit<Props, "hotel" | "demo">) {
         className="min-h-11 w-full rounded-full border border-line bg-white px-4 text-sm focus:border-ink focus:outline-none"
       />
       {open && (
-        <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-2xl border border-line bg-white shadow-lg">
+        <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-2xl border border-line bg-white shadow-float">
           {items.map((s) => (
             <li key={s.key} role="option" aria-selected={false}>
               <button type="button" onClick={() => void pick(s)} className="flex w-full flex-col px-3 py-2 text-left hover:bg-paper">

@@ -58,7 +58,7 @@ export default function HowItWorks() {
       </div>
 
       {/* 예시 패널: 영상 5편 → 그중 4편에서 확인된 장면 → 지도 1위. 장식이 아니라 실제 결과 한 건 */}
-      <figure className="flex flex-col gap-3 rounded-3xl bg-paper p-3 sm:p-4">
+      <figure className="flex flex-col gap-3 rounded-[32px] bg-paper p-3 sm:p-4">
         <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-2xl bg-white">
           {videos.map((v) => {
             const seen = SEEN[v.videoId];
