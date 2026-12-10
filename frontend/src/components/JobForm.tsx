@@ -79,7 +79,7 @@ export default function JobForm({ onSubmit, submitting, error, tasteSummary }: P
       }}
     >
       {/* 둥근 검색바: 그림자 한 겹, 오른쪽 둥근 빨간 버튼 */}
-      <div className="flex h-[68px] items-center rounded-full border border-line bg-white pr-2 pl-7 shadow-[0_3px_14px_rgba(0,0,0,0.08)] transition focus-within:shadow-[0_6px_20px_rgba(0,0,0,0.14)]">
+      <div className="flex h-[68px] items-center rounded-full border border-line bg-white pr-2 pl-7 shadow-float transition focus-within:border-ink focus-within:shadow-lift">
         <span className="flex min-w-0 flex-1 flex-col">
           <label htmlFor="destination" className="text-xs font-bold text-ink">
             여행할 도시
@@ -126,7 +126,7 @@ export default function JobForm({ onSubmit, submitting, error, tasteSummary }: P
               key={c}
               type="button"
               onClick={() => setDestination(c)}
-              className="min-h-8 rounded-full border border-line px-3 text-[13px] text-stone-700 hover:border-ink"
+              className="min-h-8 rounded-full bg-paper px-3 text-[13px] text-ink transition hover:bg-paper-strong"
             >
               {c}
             </button>
@@ -135,7 +135,7 @@ export default function JobForm({ onSubmit, submitting, error, tasteSummary }: P
       </div>
 
       {open && (
-        <section id="conditions" className="flex flex-col gap-5 rounded-3xl border border-line bg-white p-6 shadow-[0_3px_14px_rgba(0,0,0,0.06)]">
+        <section id="conditions" className="flex flex-col gap-5 rounded-[32px] border border-line bg-white p-6 shadow-float">
           <PreferenceFields styles={styles} companion={companion} onStyles={setStyles} onCompanion={setCompanion} />
           {tasteSummary && <div className="border-t border-line pt-4 text-sm text-stone-600">{tasteSummary}</div>}
         </section>

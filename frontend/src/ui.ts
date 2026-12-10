@@ -3,7 +3,7 @@
 /** 켜고 끄는 알약 칩(스타일·동행·종류 필터). */
 export const chipClass = (on: boolean) =>
   `min-h-9 shrink-0 rounded-full border px-3.5 text-sm transition ${
-    on ? "border-ink bg-ink font-semibold text-white" : "border-line bg-white text-stone-800 hover:border-ink"
+    on ? "border-ink bg-ink font-semibold text-white" : "border-transparent bg-paper text-ink hover:bg-paper-strong"
   }`;
 
 /** 동선 날짜 색(index.css --day-N). DOM에는 var(), 지도 선(캔버스)에는 실제 색 값을 넘긴다. */

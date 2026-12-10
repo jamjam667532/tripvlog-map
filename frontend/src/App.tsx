@@ -209,7 +209,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
 
   return (
     <div className="flex h-dvh flex-col bg-white text-ink">
-      <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 text-ink sm:px-8">
+      <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-white/85 px-4 text-ink backdrop-blur-md sm:px-8">
         <button type="button" onClick={reset} className="flex items-center gap-2 text-left">
           {/* 로고: 녹화(REC) 점 + 이름. 영상을 대신 봐 주는 서비스라는 뜻 */}
           <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-accent" />
@@ -243,7 +243,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
                 type="button"
                 onClick={() => startGoogle()}
                 disabled={signIn.isPending}
-                className="flex min-h-10 items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink shadow-sm transition hover:shadow-md disabled:opacity-70"
+                className="flex min-h-10 items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink shadow-float transition hover:shadow-lift disabled:opacity-70"
               >
                 <span aria-hidden="true" className="font-black text-[#4285F4]">
                   G
@@ -258,7 +258,7 @@ export default function App({ api = defaultApi, auth: authOverride }: Props) {
         <main className="flex-1 overflow-y-auto px-4 py-8 sm:px-6">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
             <div className="flex flex-col gap-1">
-              <h2 className="text-3xl font-black text-ink">내 취향</h2>
+              <h2 className="text-3xl font-extrabold tracking-[-0.03em] text-ink">내 취향</h2>
               <p className="text-stone-700">유튜브 구독·좋아요에서 찾은 관심사예요. 끈 관심사는 영상 고르기에 쓰지 않아요.</p>
             </div>
             <TastePanel

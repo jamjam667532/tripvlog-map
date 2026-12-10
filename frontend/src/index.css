@@ -4,11 +4,14 @@
 @theme {
   --font-sans: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
 
-  /* 흑백이 기본이고, 색은 녹화(REC) 빨강 하나만 아껴 쓴다: 주요 버튼과 "분석 중" 표시 */
-  --color-ink: #171717; /* 제목·선택·기본 핀·검은 버튼 */
+  /* 흑백이 기본이고, 색은 녹화(REC) 빨강 하나만 아껴 쓴다: 주요 버튼과 "분석 중" 표시.
+     참고(getdesign.md 분석): 잉크·선·면 단계와 떠 있는 요소 그림자 1종은 Airbnb, 무채색 채움 칩과
+     모서리 3종(8 작은 이미지 / 16 카드 / 32 큰 판 + 알약)은 Pinterest, 반투명 고정 헤더는 Apple */
+  --color-ink: #222222; /* 제목·본문·선택·기본 핀·검은 버튼 */
   --color-ink-soft: #2b2b2b;
   --color-ink-mute: #d4d4d4; /* 검은 바탕 위 보조 글자 */
-  --color-paper: #f5f5f4; /* 옅은 면(묶음·선택 배경). 바탕은 흰색 */
+  --color-paper: #f7f7f7; /* 옅은 면(묶음·선택·꺼진 칩). 바탕은 흰색 */
+  --color-paper-strong: #ebebeb; /* 옅은 면 위에 올라갈 때·누름 */
   --color-accent: #e5372c; /* 주요 버튼(찾기·동선 만들기), 분석 중 점 */
   --color-accent-strong: #c22a20; /* 흰 바탕 위 강조 글자(대비 4.5:1 이상) */
   --color-accent-soft: #fde8e6;
@@ -16,7 +19,11 @@
   --color-theme: #5b21b6; /* 관심사로 찾은 장소 */
   --color-theme-soft: #ede9fe;
   --color-map: #eceeeb; /* 지도 없을 때 바탕 */
-  --color-line: #e7e7e5; /* 구분선 */
+  --color-line: #dddddd; /* 1px 구분선·테두리 */
+
+  /* 그림자는 "떠 있는 것"(검색창·드롭다운·지도 위 버튼)에만 한 종류. 카드는 선만 쓴다 */
+  --shadow-float: 0 0 0 1px rgba(0, 0, 0, 0.02), 0 2px 6px 0 rgba(0, 0, 0, 0.04), 0 4px 8px 0 rgba(0, 0, 0, 0.1);
+  --shadow-lift: 0 0 0 1px rgba(0, 0, 0, 0.02), 0 4px 12px 0 rgba(0, 0, 0, 0.08), 0 10px 24px 0 rgba(0, 0, 0, 0.12);
 }
 
 /* 동선 날짜 색(결정 0017). 핀·경로 선·탭이 같이 쓴다. 흰 글자를 올릴 수 있게 진하게 */

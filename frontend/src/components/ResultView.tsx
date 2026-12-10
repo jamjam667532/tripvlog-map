@@ -224,7 +224,7 @@ function ResultScreen({ result, stage, videos, job, timedOut = false, demo, onRe
         <button
           type="button"
           onClick={() => setCollapsed(false)}
-          className="absolute top-6 left-6 z-10 hidden min-h-11 items-center gap-2 rounded-full border border-line bg-white px-5 text-sm font-semibold text-ink shadow-lg lg:flex"
+          className="absolute top-6 left-6 z-10 hidden min-h-11 items-center gap-2 rounded-full border border-line bg-white px-5 text-sm font-semibold text-ink shadow-float lg:flex"
         >
           목록 열기 · 장소 {places.length}곳
         </button>
@@ -232,7 +232,7 @@ function ResultScreen({ result, stage, videos, job, timedOut = false, demo, onRe
 
       <aside
         aria-label={hasPlaces ? "결과 목록" : "분석 진행"}
-        className={`absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-xl border-t border-line bg-white shadow-[0_-4px_12px_rgba(20,33,61,0.08)] transition-[height] ${
+        className={`absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-[32px] border-t border-line bg-white shadow-float transition-[height] ${
           sheetFull ? "h-[88%]" : "h-[46%]"
         } lg:inset-x-auto lg:inset-y-0 lg:left-0 lg:h-auto lg:w-[440px] lg:rounded-none lg:border-t-0 lg:shadow-none ${
           collapsed ? "lg:hidden" : ""
@@ -287,7 +287,7 @@ function ResultScreen({ result, stage, videos, job, timedOut = false, demo, onRe
           )}
 
           {canRoute && (
-            <div role="tablist" aria-label="보기" className="grid grid-cols-2 rounded-full bg-paper p-1">
+            <div role="tablist" aria-label="보기" className="flex gap-6 border-b border-line">
               {(["places", "route"] as const).map((t) => (
                 <button
                   key={t}
@@ -295,7 +295,7 @@ function ResultScreen({ result, stage, videos, job, timedOut = false, demo, onRe
                   role="tab"
                   aria-selected={tab === t}
                   onClick={() => setTab(t)}
-                  className={`min-h-9 rounded-full text-sm ${tab === t ? "bg-white font-semibold text-ink shadow-sm" : "text-stone-600"}`}
+                  className={`-mb-px min-h-11 border-b-2 text-[15px] transition ${tab === t ? "border-ink font-semibold text-ink" : "border-transparent text-stone-600 hover:border-line hover:text-ink"}`}
                 >
                   {t === "places" ? `장소 ${places.length}곳` : "동선 만들기"}
                 </button>
